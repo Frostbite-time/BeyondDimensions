@@ -234,4 +234,52 @@ class TxTest
         assertEquals(10, p.value);
         assertEquals(1, p.rootCommitCalls.get());
     }
+
+    @Test
+    void closingCommittedTxDoesNotAbortSubsequentRootOrNestedTx()
+    {
+        IntJournal p = new IntJournal();
+
+        // 1) 同深度先 commit 再在 try 块结束前开启新根事务：旧句柄自动 close() 不得误伤新事务
+        Tx next;
+        try (Tx first = Tx.openRoot())
+        {
+            p.set(10, first);
+            first.commit();
+
+            next = Tx.openRoot();
+            p.set(42, next);
+        }
+        assertTrue(next.isOpen(), "first 自动 close() 不应关闭后续开启的 next");
+        assertEquals(42, p.value);
+        try (Tx ignored = next)
+        {
+            next.commit();
+        }
+        assertFalse(next.isOpen());
+        assertEquals(42, p.value);
+        assertEquals(2, p.rootCommitCalls.get());
+        assertFalse(Tx.isActive());
+
+        // 2) 嵌套事务同深度同样隔离
+        try (Tx root = Tx.openRoot())
+        {
+            Tx nextChild;
+            try (Tx firstChild = root.openNested())
+            {
+                p.set(100, firstChild);
+                firstChild.commit();
+
+                nextChild = root.openNested();
+                p.set(200, nextChild);
+            }
+            assertTrue(nextChild.isOpen());
+            assertEquals(200, p.value);
+            nextChild.commit();
+            nextChild.close();
+            root.commit();
+        }
+        assertEquals(200, p.value);
+        assertFalse(Tx.isActive());
+    }
 }

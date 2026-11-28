@@ -14,15 +14,16 @@ final class LocalTx implements Tx
     private static final int STATE_OPEN = 0;
     private static final int STATE_COMMITTED = 1;
     private static final int STATE_ABORTED = 2;
+    private static final int STATE_RELEASED = 3;
 
     private static final ThreadLocal<TxStack> STACKS = ThreadLocal.withInitial(TxStack::new);
 
     private final TxStack stack;
-    private final @Nullable LocalTx parent;
+    private @Nullable LocalTx parent;
     private final int depth;
     private int enlistedBase;
     private int effectBase;
-    private int state = STATE_ABORTED;
+    private int state = STATE_RELEASED;
 
     private LocalTx(TxStack stack, @Nullable LocalTx parent, int depth)
     {
@@ -31,8 +32,9 @@ final class LocalTx implements Tx
         this.depth = depth;
     }
 
-    private void resetForOpen()
+    private void resetForOpen(@Nullable LocalTx parent)
     {
+        this.parent = parent;
         this.enlistedBase = stack.enlistedSize;
         this.effectBase = stack.effectSize;
         this.state = STATE_OPEN;
@@ -206,9 +208,17 @@ final class LocalTx implements Tx
     @Override
     public void close()
     {
-        if (state == STATE_OPEN)
+        try
         {
-            abort();
+            if (state == STATE_OPEN)
+            {
+                abort();
+            }
+        }
+        finally
+        {
+            state = STATE_RELEASED;
+            parent = null;
         }
     }
 
@@ -250,7 +260,12 @@ final class LocalTx implements Tx
                 tx = new LocalTx(this, parent, depth);
                 frames[depth] = tx;
             }
-            tx.resetForOpen();
+            else if (tx.state != STATE_RELEASED)
+            {
+                // 同深度先前的句柄尚未 close()，不能复用，分配独立实例隔离生命周期
+                tx = new LocalTx(this, parent, depth);
+            }
+            tx.resetForOpen(parent);
             top = tx;
             return tx;
         }
