@@ -2,6 +2,7 @@ package com.wintercogs.beyonddimensions.api.capability.helper.unordered;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.util.BDMath;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 
@@ -30,23 +31,23 @@ public class EnergyUnifiedStorageHandler implements IEnergyStorage
     @Override
     public int receiveEnergy(int count, boolean simulate)
     {
-        if (!receives)
+        if (!receives || count <= 0)
             return 0;
-        return (int) (count - storage.insert(EnergyStackKey.INSTANCE, count, simulate).amount());
+        return Tx.runInt(simulate, tx -> (int) storage.insertAmount(EnergyStackKey.INSTANCE, count, tx));
     }
 
     @Override
     public int extractEnergy(int count, boolean simulate)
     {
-        if (!extracts)
+        if (!extracts || count <= 0)
             return 0;
-        return (int) storage.extract(EnergyStackKey.INSTANCE, count, simulate, false).amount();
+        return Tx.runInt(simulate, tx -> (int) storage.extract(EnergyStackKey.INSTANCE, count, false, tx).amount());
     }
 
     @Override
     public int getEnergyStored()
     {
-        return BDMath.clampLongToInt(storage.getStackByKey(EnergyStackKey.INSTANCE).amount());
+        return BDMath.clampLongToInt(storage.getAmountByKey(EnergyStackKey.INSTANCE));
     }
 
     @Override
