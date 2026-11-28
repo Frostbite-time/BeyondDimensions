@@ -8,7 +8,6 @@ import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHan
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
-import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
 import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
 import com.wintercogs.beyonddimensions.common.machine.MachineSides;
@@ -16,6 +15,7 @@ import com.wintercogs.beyonddimensions.common.machine.setting.FuzzyMode;
 import com.wintercogs.beyonddimensions.common.machine.setting.PopMode;
 import com.wintercogs.beyonddimensions.common.machine.setting.RedStoneControlMode;
 import com.wintercogs.beyonddimensions.config.ServerConfigRuntime;
+import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;

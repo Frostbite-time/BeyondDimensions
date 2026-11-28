@@ -7,7 +7,6 @@ import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 
 /**

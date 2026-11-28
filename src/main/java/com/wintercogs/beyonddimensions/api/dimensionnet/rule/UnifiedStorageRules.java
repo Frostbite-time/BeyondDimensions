@@ -2,12 +2,14 @@ package com.wintercogs.beyonddimensions.api.dimensionnet.rule;
 
 import com.mojang.logging.LogUtils;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
