@@ -28,7 +28,7 @@ final class UnorderedTxJournal implements TxParticipant
             long prevAmount,
             int prevSlotPos,
             int prevBucketPos,
-            int prevFuzzyPos,
+            @Nullable Entry prevFuzzyPrev,
             long prevCreationTime,
             long prevLastModifiedTime,
             @Nullable Tag prevLoadedTag,
@@ -113,7 +113,7 @@ final class UnorderedTxJournal implements TxParticipant
                 entry.amount,
                 entry.slotPos,
                 entry.bucketPos,
-                table.getFuzzyPosition(entry),
+                entry.fuzzyPrev,
                 entry.creationTime,
                 entry.lastModifiedTime,
                 entry.loadedTag,
@@ -332,7 +332,7 @@ final class UnorderedTxJournal implements TxParticipant
         if (undo.prevExisted())
         {
             entry.amount = undo.prevAmount();
-            table.restoreToIndexes(entry, undo.prevSlotPos(), undo.prevBucketPos(), undo.prevFuzzyPos());
+            table.restoreToIndexes(entry, undo.prevSlotPos(), undo.prevBucketPos(), undo.prevFuzzyPrev());
         }
         else
         {

@@ -518,4 +518,45 @@ class StorageCoreTxTest
         assertEquals(1010L, handler.getCreationTime(a));
         assertEquals(1020L, handler.getLastModifiedTime(a));
     }
+
+    @Test
+    void largeSameFuzzyGroupClearAndRollbackRemainLinearAndPreserveOrder()
+    {
+        UnorderedStackHandlerRemoveZero handler = new UnorderedStackHandlerRemoveZero(
+                AbstractUnorderedStackHandler.UiTimestampPolicy.NONE);
+        final int count = 10_000;
+        TestStackKey[] keys = new TestStackKey[count];
+        Tx.commitVoid(tx -> {
+            for (int i = 0; i < count; i++)
+            {
+                keys[i] = TestStackKey.of("enchanted_book", "v" + i);
+                handler.insert(keys[i], 10L, tx);
+            }
+        });
+
+        long startNs = System.nanoTime();
+        // 1) 模拟从中间连续移除多个变体并回滚
+        try (Tx sim = Tx.openRoot())
+        {
+            handler.extract(keys[5_000], 10L, false, sim);
+            handler.extract(keys[0], 10L, false, sim);
+            handler.extract(keys[9_999], 10L, false, sim);
+            handler.extract(keys[5_001], 10L, false, sim);
+        }
+        // 2) 模拟清空 10000 个同组变体并回滚（O(V)，不再是 O(V^2)）
+        try (Tx clearSim = Tx.openRoot())
+        {
+            handler.clearStorage(clearSim);
+            assertTrue(handler.isEmpty());
+        }
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+
+        assertEquals(count, handler.getSlots());
+        List<KeyAmount> matches = handler.getFuzzyMatches(keys[0]);
+        assertEquals(count, matches.size());
+        assertEquals(keys[0], matches.get(0).key());
+        assertEquals(keys[5_000], matches.get(5_000).key());
+        assertEquals(keys[9_999], matches.get(9_999).key());
+        assertTrue(elapsedMs < 1_000L, "Expected O(V) clear/rollback for 10k same-group variants, took " + elapsedMs + " ms");
+    }
 }

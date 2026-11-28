@@ -6,7 +6,6 @@ import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnordere
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +26,8 @@ final class UnorderedStorageTable
         long amount;
         int slotPos = -1;
         int bucketPos = -1;
+        @Nullable Entry fuzzyPrev;
+        @Nullable Entry fuzzyNext;
         long creationTime = -1L;
         long lastModifiedTime = -1L;
         @Nullable Object outStack;
@@ -71,13 +72,70 @@ final class UnorderedStorageTable
         }
     }
 
+    private static final class FuzzyList
+    {
+        @Nullable Entry head;
+        @Nullable Entry tail;
+        int size;
+
+        void addLast(Entry e)
+        {
+            e.fuzzyPrev = tail;
+            e.fuzzyNext = null;
+            if (tail != null) tail.fuzzyNext = e;
+            else head = e;
+            tail = e;
+            size++;
+        }
+
+        void insertAfter(Entry e, @Nullable Entry prev)
+        {
+            if (prev == null)
+            {
+                e.fuzzyPrev = null;
+                e.fuzzyNext = head;
+                if (head != null) head.fuzzyPrev = e;
+                else tail = e;
+                head = e;
+            }
+            else
+            {
+                Entry next = prev.fuzzyNext;
+                e.fuzzyPrev = prev;
+                e.fuzzyNext = next;
+                prev.fuzzyNext = e;
+                if (next != null) next.fuzzyPrev = e;
+                else tail = e;
+            }
+            size++;
+        }
+
+        void remove(Entry e)
+        {
+            Entry p = e.fuzzyPrev;
+            Entry n = e.fuzzyNext;
+            if (p != null) p.fuzzyNext = n;
+            else head = n;
+            if (n != null) n.fuzzyPrev = p;
+            else tail = p;
+            e.fuzzyPrev = null;
+            e.fuzzyNext = null;
+            size--;
+        }
+
+        boolean isEmpty()
+        {
+            return size == 0;
+        }
+    }
+
     private static volatile int globalTagGeneration;
 
     final Object2ObjectOpenHashMap<IStackKey<?>, Entry> entries = new Object2ObjectOpenHashMap<>();
     final ArrayList<Entry> slotIndex = new ArrayList<>();
     final Object2ObjectOpenHashMap<ResourceLocation, TypeBucket> typeBuckets = new Object2ObjectOpenHashMap<>();
     final Multimap<TagKey<?>, IStackKey<?>> tag2stackMap = HashMultimap.create();
-    private final Object2ObjectOpenHashMap<FuzzyGroup, ObjectLinkedOpenHashSet<Entry>> fuzzyIndex = new Object2ObjectOpenHashMap<>();
+    private final Object2ObjectOpenHashMap<FuzzyGroup, FuzzyList> fuzzyIndex = new Object2ObjectOpenHashMap<>();
     private int tagIndexGeneration = -1;
 
     private final List<KeyAmount> entriesView = Collections.unmodifiableList(new AbstractList<>()
@@ -172,26 +230,31 @@ final class UnorderedStorageTable
         return keys;
     }
 
-    int getFuzzyPosition(Entry entry)
-    {
-        if (!entry.isIndexed()) return -1;
-        ObjectLinkedOpenHashSet<Entry> variants = fuzzyIndex.get(FuzzyGroup.of(entry.key));
-        if (variants == null || variants.size() <= 1) return 0;
-        int idx = 0;
-        for (Entry cur : variants)
-        {
-            if (cur == entry) return idx;
-            idx++;
-        }
-        return -1;
-    }
-
     void addToIndexes(Entry entry)
     {
-        restoreToIndexes(entry, -1, -1, -1);
+        if (entry.isIndexed()) return;
+        IStackKey<?> key = entry.key;
+
+        entry.slotPos = slotIndex.size();
+        slotIndex.add(entry);
+        bucketOf(key.getTypeId()).add(entry);
+
+        FuzzyGroup groupKey = FuzzyGroup.of(key);
+        FuzzyList list = fuzzyIndex.get(groupKey);
+        if (list == null)
+        {
+            list = new FuzzyList();
+            fuzzyIndex.put(groupKey, list);
+        }
+        list.addLast(entry);
+
+        if (tagIndexGeneration == globalTagGeneration)
+        {
+            key.getTags().forEach(tag -> tag2stackMap.put(tag, key));
+        }
     }
 
-    void restoreToIndexes(Entry entry, int prevSlotPos, int prevBucketPos, int prevFuzzyPos)
+    void restoreToIndexes(Entry entry, int prevSlotPos, int prevBucketPos, @Nullable Entry prevFuzzyPrev)
     {
         if (entry.isIndexed()) return;
         IStackKey<?> key = entry.key;
@@ -214,28 +277,13 @@ final class UnorderedStorageTable
         bucketOf(key.getTypeId()).restoreAt(entry, prevBucketPos);
 
         FuzzyGroup groupKey = FuzzyGroup.of(key);
-        ObjectLinkedOpenHashSet<Entry> group = fuzzyIndex.get(groupKey);
-        if (group == null)
+        FuzzyList list = fuzzyIndex.get(groupKey);
+        if (list == null)
         {
-            group = new ObjectLinkedOpenHashSet<>();
-            group.add(entry);
-            fuzzyIndex.put(groupKey, group);
+            list = new FuzzyList();
+            fuzzyIndex.put(groupKey, list);
         }
-        else if (prevFuzzyPos < 0 || prevFuzzyPos >= group.size())
-        {
-            group.add(entry);
-        }
-        else
-        {
-            ObjectLinkedOpenHashSet<Entry> rebuilt = new ObjectLinkedOpenHashSet<>(group.size() + 1);
-            int idx = 0;
-            for (Entry existing : group)
-            {
-                if (idx++ == prevFuzzyPos) rebuilt.add(entry);
-                rebuilt.add(existing);
-            }
-            fuzzyIndex.put(groupKey, rebuilt);
-        }
+        list.insertAfter(entry, prevFuzzyPrev);
 
         if (tagIndexGeneration == globalTagGeneration)
         {
@@ -264,10 +312,11 @@ final class UnorderedStorageTable
             bucket.remove(entry);
         }
         FuzzyGroup groupKey = FuzzyGroup.of(key);
-        ObjectLinkedOpenHashSet<Entry> variants = fuzzyIndex.get(groupKey);
-        if (variants != null && variants.remove(entry) && variants.isEmpty())
+        FuzzyList list = fuzzyIndex.get(groupKey);
+        if (list != null)
         {
-            fuzzyIndex.remove(groupKey);
+            list.remove(entry);
+            if (list.isEmpty()) fuzzyIndex.remove(groupKey);
         }
         if (tagIndexGeneration == globalTagGeneration)
         {
@@ -285,6 +334,8 @@ final class UnorderedStorageTable
     {
         entry.slotPos = -1;
         entry.bucketPos = -1;
+        entry.fuzzyPrev = null;
+        entry.fuzzyNext = null;
         entry.amount = 0L;
         entry.outStack = null;
         entry.encodedTag = null;
@@ -335,11 +386,11 @@ final class UnorderedStorageTable
 
     @Nullable IStackKey<?> mostAbundantVariant(IStackKey<?> key)
     {
-        ObjectLinkedOpenHashSet<Entry> variants = fuzzyIndex.get(FuzzyGroup.of(key));
+        FuzzyList variants = fuzzyIndex.get(FuzzyGroup.of(key));
         if (variants == null) return null;
         IStackKey<?> best = null;
         long most = 0L;
-        for (Entry variant : variants)
+        for (Entry variant = variants.head; variant != null; variant = variant.fuzzyNext)
         {
             long amount = variant.amount;
             if (amount > most && variant.key.isSame(key))
@@ -354,10 +405,10 @@ final class UnorderedStorageTable
     List<KeyAmount> getFuzzyMatches(IStackKey<?> key)
     {
         if (key == null) return List.of();
-        ObjectLinkedOpenHashSet<Entry> variants = fuzzyIndex.get(FuzzyGroup.of(key));
+        FuzzyList variants = fuzzyIndex.get(FuzzyGroup.of(key));
         if (variants == null) return List.of();
-        List<KeyAmount> out = new ArrayList<>(variants.size());
-        for (Entry variant : variants)
+        List<KeyAmount> out = new ArrayList<>(variants.size);
+        for (Entry variant = variants.head; variant != null; variant = variant.fuzzyNext)
         {
             if (variant.amount > 0L && variant.key.isSame(key))
             {
