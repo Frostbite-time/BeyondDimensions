@@ -54,7 +54,7 @@ public class MatterCompressionBall extends Item
             {
                 return InsertPlan.reject();
             }
-            InsertPlan plan = InsertPlan.convert(1L);
+            InsertPlan plan = InsertPlan.convert();
             contents.forEach(plan::add);
             return plan;
         });

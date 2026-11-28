@@ -27,18 +27,18 @@ A rule receives a request:
 | `InsertPlan.reject()` | Refuse the resource |
 | `InsertPlan.store()` | Store it, without asking later rules |
 | `InsertPlan.discard()` | Accept it and store nothing |
-| `InsertPlan.convert(unit)` | Accept it in groups of `unit` and store the plan's `add`s instead |
+| `InsertPlan.convert()` | For each input resource accepted, store the plan's `add`s instead |
 
-Then, per unit:
+The `add` and `take` amounts below apply to each individual input resource:
 
 | Method | Effect |
 | --- | --- |
 | `add(key, amount)` | Also store `amount` of `key` |
-| `take(key, amount)` | Remove `amount` of `key` from the network; without enough, the unit is refused |
+| `take(key, amount)` | Remove `amount` of `key` from the network; without enough, accept fewer input resources |
 | `limit(max)` | Accept at most `max` of the requested resource |
 | `onCommit((request, amount) -> ...)` | Run once the operation is committed, with the amount accepted; not during simulation |
 
-Only whole units are accepted; the rest goes back to whoever was inserting.
+Insert and extract plans both use a fixed input unit of 1. Conversions cannot require a group of multiple input resources.
 
 ## Extract plans
 
@@ -72,7 +72,7 @@ Register rules during mod setup, for example in `FMLCommonSetupEvent`:
 // A water bucket becomes an empty bucket and 1,000 mB of water
 UnifiedStorageRules.insert(ResourceLocation.fromNamespaceAndPath("examplemod", "unpack_water_bucket"),
         new ItemStackKey(new ItemStack(Items.WATER_BUCKET)),
-        request -> InsertPlan.convert(1)
+        request -> InsertPlan.convert()
                 .add(new ItemStackKey(new ItemStack(Items.BUCKET)), 1)
                 .add(new FluidStackKey(new FluidStack(Fluids.WATER, 1)), 1000));
 
@@ -92,6 +92,8 @@ UnifiedStorageRules.insertMatching(ResourceLocation.fromNamespaceAndPath("exampl
 - A rule only reads and must not change any storage. It is called both when simulating and when carrying out an
   operation, and the same state must give the same plan. Changes to storage go in the plan; other side effects go in
   `onCommit`.
+- If a request can accept or hand out `n` resources, any smaller request in the same state must also be fully
+  executable. Do not impose batch thresholds based on `request.amount()`.
 - Resources a plan adds or takes pass through the rules too, but each rule applies at most once along the way, so a
   rule can't loop.
 - Matchers run for every insert or extract, so keep them cheap. Rules for one exact resource are looked up directly.

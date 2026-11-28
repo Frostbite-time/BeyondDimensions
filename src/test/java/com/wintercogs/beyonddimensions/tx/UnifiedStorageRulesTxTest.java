@@ -67,7 +67,7 @@ class UnifiedStorageRulesTxTest
 
         AtomicInteger effectRuns = new AtomicInteger();
         ResourceLocation ruleId = ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "ore_smelt");
-        addInsertRule(ruleId, ore, req -> InsertPlan.convert(2L)
+        addInsertRule(ruleId, ore, req -> InsertPlan.convert()
                 .add(ingot, 3L)
                 .add(slag, 1L)
                 .onCommit((r, done) -> {
@@ -76,9 +76,9 @@ class UnifiedStorageRulesTxTest
                     Tx.commitVoid(t -> storage.insert(bonus, done, t));
                 }));
 
-        // 1. 模拟插入 7 个 ore：单位为 2，最多 3 单位(6 个 ore) -> 需要 9 个 ingot(<=10) 和 3 个 slag(<=10)
+        // 1. 模拟插入 7 个 ore：每个转换为 3 ingot + 1 slag，容量只够接收 3 个 ore
         KeyAmount simLeft = Tx.simulate(tx -> storage.insert(ore, 7L, tx));
-        assertEquals(1L, simLeft.amount());
+        assertEquals(4L, simLeft.amount());
         assertTrue(storage.isEmpty(), "模拟回滚后存储必须保持为空");
         assertEquals(0, effectRuns.get(), "模拟回滚后 StorageEffect 绝不能运行");
 
@@ -88,7 +88,7 @@ class UnifiedStorageRulesTxTest
             try (Tx inner = outer.openNested())
             {
                 KeyAmount left = storage.insert(ore, 7L, inner);
-                assertEquals(1L, left.amount());
+                assertEquals(4L, left.amount());
                 assertEquals(9L, storage.getStackByKey(ingot).amount());
                 assertEquals(3L, storage.getStackByKey(slag).amount());
                 inner.commit();
@@ -99,14 +99,43 @@ class UnifiedStorageRulesTxTest
         assertTrue(storage.isEmpty());
         assertEquals(0, effectRuns.get());
 
-        // 3. 根事务提交：应成功接收 6 个 ore -> 9 ingot + 3 slag，且 Effect 追加 6 bonus
+        // 3. 根事务提交：应成功接收 3 个 ore -> 9 ingot + 3 slag，且 Effect 追加 3 bonus
         KeyAmount committedLeft = Tx.commit(tx -> storage.insert(ore, 7L, tx));
-        assertEquals(1L, committedLeft.amount());
+        assertEquals(4L, committedLeft.amount());
         assertEquals(0L, storage.getStackByKey(ore).amount());
         assertEquals(9L, storage.getStackByKey(ingot).amount());
         assertEquals(3L, storage.getStackByKey(slag).amount());
-        assertEquals(6L, storage.getStackByKey(bonus).amount());
+        assertEquals(3L, storage.getStackByKey(bonus).amount());
         assertEquals(1, effectRuns.get());
+    }
+
+    @Test
+    void conversionAcceptsEverySmallerRequestAfterSimulation()
+    {
+        TestStackKey input = TestStackKey.of("conversion_input");
+        TestStackKey output = TestStackKey.of("conversion_output");
+        TestStackKey cost = TestStackKey.of("conversion_cost");
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "per_item_conversion"), input,
+                req -> InsertPlan.convert().add(output, 3L).take(cost, 2L));
+
+        for (long amount : new long[] {1L, 2L, 3L})
+        {
+            UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
+            storage.setSlotCapacity(10L);
+            Tx.commitVoid(tx -> storage.insert(cost, 8L, tx));
+
+            // 模拟最多接收 3 个；实际请求其中任意更小数量都必须完整接收，且按实际数量扣费
+            KeyAmount simLeft = Tx.simulate(tx -> storage.insert(input, 7L, tx));
+            assertEquals(4L, simLeft.amount());
+            assertEquals(8L, storage.getStackByKey(cost).amount());
+            assertTrue(storage.getStackByKey(output).isEmpty());
+
+            KeyAmount left = Tx.commit(tx -> storage.insert(input, amount, tx));
+            assertEquals(0L, left.amount());
+            assertEquals(3L * amount, storage.getStackByKey(output).amount());
+            assertEquals(8L - 2L * amount, storage.getStackByKey(cost).amount());
+            assertEquals(0L, storage.getStackByKey(input).amount());
+        }
     }
 
     @Test

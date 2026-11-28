@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 规则给出的计划：按“单位”描述网络的变化。只有能完整处理的整单位会被接收，凑不满一个单位的部分退回给调用方
+ * 规则给出的计划：按每 1 个请求资源描述网络的变化。每个请求资源及其附加变化必须能完整处理。
  */
 public abstract sealed class StoragePlan permits InsertPlan, ExtractPlan
 {
@@ -61,7 +61,7 @@ public abstract sealed class StoragePlan permits InsertPlan, ExtractPlan
     }
 
     /**
-     * 每单位包含的请求数量
+     * 每单位包含的请求数量，插入与提取计划均固定为 1
      */
     public long unit()
     {

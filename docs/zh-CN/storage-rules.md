@@ -24,18 +24,18 @@
 | `InsertPlan.reject()` | 拒收 |
 | `InsertPlan.store()` | 按原样存入，不再询问后续规则 |
 | `InsertPlan.discard()` | 接收，但不存入任何资源 |
-| `InsertPlan.convert(unit)` | 以 `unit` 个为一份接收，改为存入计划中 `add` 的资源 |
+| `InsertPlan.convert()` | 每接收 1 个请求资源，改为存入计划中 `add` 的资源 |
 
-以下方法按每一份追加变化：
+可以追加以下处理，其中 `add` 和 `take` 的数量按每 1 个请求资源计算：
 
 | 方法 | 效果 |
 | --- | --- |
 | `add(key, amount)` | 额外存入 `amount` 个 `key` |
-| `take(key, amount)` | 从网络扣除 `amount` 个 `key`；无法扣足的份数不予接收 |
+| `take(key, amount)` | 从网络扣除 `amount` 个 `key`；不足时减少接收的数量 |
 | `limit(max)` | 请求的资源最多接收 `max` 个 |
 | `onCommit((request, amount) -> ...)` | 操作提交后执行，`amount` 为实际接收的数量；模拟时不执行 |
 
-只接收完整的份数，其余部分退回给存入方。
+存入和取出计划的处理单位均固定为 1，不支持要求多个输入资源凑成一份的转换。
 
 ## 取出计划
 
@@ -68,7 +68,7 @@
 // 存入水桶时拆分为空桶和 1000 mB 水
 UnifiedStorageRules.insert(ResourceLocation.fromNamespaceAndPath("examplemod", "unpack_water_bucket"),
         new ItemStackKey(new ItemStack(Items.WATER_BUCKET)),
-        request -> InsertPlan.convert(1)
+        request -> InsertPlan.convert()
                 .add(new ItemStackKey(new ItemStack(Items.BUCKET)), 1)
                 .add(new FluidStackKey(new FluidStack(Fluids.WATER, 1)), 1000));
 
@@ -86,6 +86,7 @@ UnifiedStorageRules.insertMatching(ResourceLocation.fromNamespaceAndPath("exampl
 ## 编写规则的注意事项
 
 - 规则只能读取状态，不能修改任何存储。模拟和实际执行都会调用规则，相同状态下必须返回相同的计划。对存储的修改写在计划中，其他副作用放在 `onCommit` 中。
+- 规则应保持缩量可执行：同一状态下能接收或交出 `n` 个时，不超过 `n` 个的请求也应能足量处理。不要根据 `request.amount()` 另设批量门槛。
 - 计划中存入或扣除的资源同样会经过规则；同一条转换链上每条规则最多生效一次，因此不会形成循环。
 - `matcher` 在每次存取时都会调用，应保持开销较低。针对单一资源的规则按资源直接查找，无需逐条判断。
 - 规则抛出异常时，本次存取不执行，错误写入日志，每条规则只记录一次。
