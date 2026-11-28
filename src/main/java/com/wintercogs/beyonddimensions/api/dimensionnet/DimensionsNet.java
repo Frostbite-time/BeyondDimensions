@@ -5,7 +5,7 @@ import com.mojang.serialization.DataResult;
 import com.wintercogs.beyonddimensions.api.dimensionnet.data.NetDataType;
 import com.wintercogs.beyonddimensions.api.event.dimensionnet.DimensionsNetEvent;
 import com.wintercogs.beyonddimensions.api.registry.BDRegistries;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.ErrorData;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;

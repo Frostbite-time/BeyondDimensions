@@ -9,7 +9,7 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.rule.ExtractPlan;
 import com.wintercogs.beyonddimensions.api.dimensionnet.rule.InsertPlan;
 import com.wintercogs.beyonddimensions.api.longtype.LongType;
 import com.wintercogs.beyonddimensions.api.storage.handler.IStackHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;

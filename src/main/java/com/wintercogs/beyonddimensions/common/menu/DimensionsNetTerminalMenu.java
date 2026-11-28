@@ -2,8 +2,8 @@ package com.wintercogs.beyonddimensions.common.menu;
 
 import com.wintercogs.beyonddimensions.api.menu.workbench.PlayerWorkbenches;
 import com.wintercogs.beyonddimensions.api.storage.handler.IStackHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.UnorderedStackHandlerRemoveZero;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.UnorderedStackHandlerRemoveZero;
 import com.wintercogs.beyonddimensions.common.menu.widget.CraftingWidget;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;

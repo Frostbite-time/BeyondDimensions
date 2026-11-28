@@ -1,8 +1,8 @@
-package com.wintercogs.beyonddimensions.api.storage.handler.impl;
+package com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered;
 
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler.TypeBucket;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.TypeBucket;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;

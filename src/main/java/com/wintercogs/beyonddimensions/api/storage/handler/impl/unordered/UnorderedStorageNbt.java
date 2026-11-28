@@ -1,10 +1,10 @@
-package com.wintercogs.beyonddimensions.api.storage.handler.impl;
+package com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered;
 
 import com.mojang.serialization.DynamicOps;
 import com.wintercogs.beyonddimensions.BeyondDimensions;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler.UiTimestampPolicy;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler.ZeroPolicy;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.UnorderedStorageTable.Entry;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.UiTimestampPolicy;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.ZeroPolicy;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.UnorderedStorageTable.Entry;
 import com.wintercogs.beyonddimensions.api.storage.key.ErrorData;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import net.minecraft.core.HolderLookup;

@@ -1,4 +1,4 @@
-package com.wintercogs.beyonddimensions.api.storage.handler.impl;
+package com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;

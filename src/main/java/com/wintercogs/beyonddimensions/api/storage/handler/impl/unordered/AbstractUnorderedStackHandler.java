@@ -1,8 +1,8 @@
-package com.wintercogs.beyonddimensions.api.storage.handler.impl;
+package com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered;
 
 import com.google.common.collect.Multimap;
 import com.wintercogs.beyonddimensions.api.storage.handler.IStackHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.UnorderedStorageTable.Entry;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.UnorderedStorageTable.Entry;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;

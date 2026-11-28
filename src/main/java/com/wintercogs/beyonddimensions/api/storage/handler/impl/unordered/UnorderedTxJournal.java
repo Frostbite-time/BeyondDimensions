@@ -1,7 +1,7 @@
-package com.wintercogs.beyonddimensions.api.storage.handler.impl;
+package com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered;
 
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler.UiTimestampPolicy;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.UnorderedStorageTable.Entry;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.UiTimestampPolicy;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.UnorderedStorageTable.Entry;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import com.wintercogs.beyonddimensions.api.storage.tx.TxParticipant;

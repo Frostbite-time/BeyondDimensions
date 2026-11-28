@@ -1,7 +1,7 @@
 package com.wintercogs.beyonddimensions.api.dimensionnet;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.rule.UnifiedStorageRules;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.UnorderedStackHandlerRemoveZero;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.UnorderedStackHandlerRemoveZero;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;

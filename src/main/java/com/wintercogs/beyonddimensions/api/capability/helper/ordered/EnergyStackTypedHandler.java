@@ -1,7 +1,7 @@
 package com.wintercogs.beyonddimensions.api.capability.helper.ordered;
 
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler.SlotBucket;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHandler.SlotBucket;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.tx.Tx;

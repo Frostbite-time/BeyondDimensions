@@ -1,7 +1,7 @@
 package com.wintercogs.beyonddimensions.integration.module.ifs.storage;
 
 import com.buuz135.industrialforegoingsouls.capabilities.ISoulHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.tx.Tx;

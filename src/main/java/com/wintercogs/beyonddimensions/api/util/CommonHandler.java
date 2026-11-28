@@ -1,6 +1,6 @@
 package com.wintercogs.beyonddimensions.api.util;
 
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHandler;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.BiFunction;

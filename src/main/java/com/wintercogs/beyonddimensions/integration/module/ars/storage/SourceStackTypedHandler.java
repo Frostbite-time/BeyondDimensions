@@ -1,7 +1,7 @@
 package com.wintercogs.beyonddimensions.integration.module.ars.storage;
 
 import com.hollingsworth.arsnouveau.api.source.ISourceCap;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.util.BDMath;

@@ -1,11 +1,11 @@
 package com.wintercogs.beyonddimensions.tx;
 
 import com.wintercogs.beyonddimensions.api.capability.helper.ordered.EnergyStackTypedHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.RestrictedStackHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.UnorderedStackHandlerKeepZero;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.UnorderedStackHandlerRemoveZero;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.RestrictedStackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHandler;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.UnorderedStackHandlerKeepZero;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.UnorderedStackHandlerRemoveZero;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
