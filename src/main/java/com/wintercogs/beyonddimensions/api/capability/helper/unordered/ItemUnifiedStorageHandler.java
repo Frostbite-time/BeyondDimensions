@@ -86,7 +86,12 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
     public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack itemStack, boolean sim)
     {
         if (itemStack.isEmpty()) return ItemStack.EMPTY;
-        KeyAmount remaining = Tx.run(sim, tx -> storage.insert(new ItemStackKey(itemStack), itemStack.getCount(), tx));
+        KeyAmount remaining;
+        try (Tx tx = Tx.openOrNested())
+        {
+            remaining = storage.insert(new ItemStackKey(itemStack), itemStack.getCount(), tx);
+            if (!sim) tx.commit();
+        }
         if (!remaining.isEmpty() && remaining.toStack() instanceof ItemStack stack)
             return stack;
         return ItemStack.EMPTY;
@@ -102,7 +107,12 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
             return ItemStack.EMPTY;
         }
         IStackKey<?> key = bucket.get(slot);
-        KeyAmount extracted = Tx.run(sim, tx -> storage.extract(key, count, false, tx));
+        KeyAmount extracted;
+        try (Tx tx = Tx.openOrNested())
+        {
+            extracted = storage.extract(key, count, false, tx);
+            if (!sim) tx.commit();
+        }
         if (extracted.isEmpty()) return ItemStack.EMPTY;
         Object outStack = extracted.toStack();
         return (outStack instanceof ItemStack itemStack) ? itemStack : ItemStack.EMPTY;

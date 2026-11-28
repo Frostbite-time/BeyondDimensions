@@ -75,14 +75,24 @@ public class FluidStackTypedHandler implements IFluidHandler
     {
         if (fluidStack.isEmpty()) return 0;
         int requested = fluidStack.getAmount();
-        return Tx.runInt(action.simulate(), tx -> BDMath.clampLongToInt(handlerStorage.insertAmount(new FluidStackKey(fluidStack), requested, tx)));
+        try (Tx tx = Tx.openOrNested())
+        {
+            int filled = BDMath.clampLongToInt(handlerStorage.insertAmount(new FluidStackKey(fluidStack), requested, tx));
+            if (!action.simulate()) tx.commit();
+            return filled;
+        }
     }
 
     @Override
     public @NotNull FluidStack drain(FluidStack fluidStack, FluidAction action)
     {
         if (fluidStack.isEmpty()) return FluidStack.EMPTY;
-        KeyAmount taken = Tx.run(action.simulate(), tx -> handlerStorage.extract(new FluidStackKey(fluidStack), fluidStack.getAmount(), false, tx));
+        KeyAmount taken;
+        try (Tx tx = Tx.openOrNested())
+        {
+            taken = handlerStorage.extract(new FluidStackKey(fluidStack), fluidStack.getAmount(), false, tx);
+            if (!action.simulate()) tx.commit();
+        }
         if (taken.isEmpty()) return FluidStack.EMPTY;
         Object out = taken.toStack();
         return (out instanceof FluidStack fs) ? fs : FluidStack.EMPTY;
@@ -99,7 +109,12 @@ public class FluidStackTypedHandler implements IFluidHandler
         IStackKey<?> key = handlerStorage.getKeyBySlot(fluidBucket.get(0));
         if (key == EmptyStackKey.INSTANCE) return FluidStack.EMPTY;
 
-        KeyAmount taken = Tx.run(action.simulate(), tx -> handlerStorage.extract(key, amount, false, tx));
+        KeyAmount taken;
+        try (Tx tx = Tx.openOrNested())
+        {
+            taken = handlerStorage.extract(key, amount, false, tx);
+            if (!action.simulate()) tx.commit();
+        }
         if (taken.isEmpty()) return FluidStack.EMPTY;
         Object out = taken.toStack();
         return (out instanceof FluidStack fs) ? fs : FluidStack.EMPTY;

@@ -47,12 +47,28 @@ final class OrderedTxJournal implements TxParticipant
         return undoSize > 0;
     }
 
+    /**
+     * 仅改动存量槽位数量（不更换 Key、不触碰桶索引）的热路径记录。
+     */
+    void recordAmountMutation(@NotNull TxContext tx, int slot)
+    {
+        recordMutationInternal(tx, slot, false);
+    }
+
+    /**
+     * 涉及更换或清空槽位 Key 的结构改动记录，额外保存桶内原始位置以供回滚精确还原。
+     */
     void recordSlotMutation(@NotNull TxContext tx, int slot)
+    {
+        recordMutationInternal(tx, slot, true);
+    }
+
+    private void recordMutationInternal(@NotNull TxContext tx, int slot, boolean structural)
     {
         tx.enlist(this);
         IStackKey<?> prevKey = table.keys[slot];
         long prevAmt = table.amounts[slot];
-        Tag prevLoaded = (prevKey == EmptyStackKey.INSTANCE || table.loadedKeys.isEmpty())
+        Tag prevLoaded = (!structural || prevKey == EmptyStackKey.INSTANCE || table.loadedKeys.isEmpty())
                 ? null : table.loadedKeys.get(prevKey);
 
         if (slotTxEpoch[slot] != currentTxEpoch)
@@ -80,8 +96,16 @@ final class OrderedTxJournal implements TxParticipant
         undoSlots[undoSize] = slot;
         undoKeys[undoSize] = prevKey;
         undoAmounts[undoSize] = prevAmt;
-        undoTypePos[undoSize] = table.getTypeBucketPos(slot);
-        undoKeyPos[undoSize] = table.getKeyBucketPos(slot);
+        if (structural)
+        {
+            undoTypePos[undoSize] = table.getTypeBucketPos(slot);
+            undoKeyPos[undoSize] = table.getKeyBucketPos(slot);
+        }
+        else
+        {
+            undoTypePos[undoSize] = -1;
+            undoKeyPos[undoSize] = -1;
+        }
         undoLoadedTags[undoSize] = prevLoaded;
         undoSize++;
     }

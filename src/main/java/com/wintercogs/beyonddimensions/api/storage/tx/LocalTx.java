@@ -20,17 +20,22 @@ final class LocalTx implements Tx
     private final TxStack stack;
     private final @Nullable LocalTx parent;
     private final int depth;
-    private final int enlistedBase;
-    private final int effectBase;
-    private int state = STATE_OPEN;
+    private int enlistedBase;
+    private int effectBase;
+    private int state = STATE_ABORTED;
 
     private LocalTx(TxStack stack, @Nullable LocalTx parent, int depth)
     {
         this.stack = stack;
         this.parent = parent;
         this.depth = depth;
+    }
+
+    private void resetForOpen()
+    {
         this.enlistedBase = stack.enlistedSize;
         this.effectBase = stack.effectSize;
+        this.state = STATE_OPEN;
     }
 
     static @NotNull Tx openRoot()
@@ -223,6 +228,7 @@ final class LocalTx implements Tx
     private static final class TxStack
     {
         @Nullable LocalTx top;
+        LocalTx[] frames = new LocalTx[8];
 
         TxParticipant[] enlistedParticipants = new TxParticipant[8];
         int[] enlistedMarks = new int[8];
@@ -234,7 +240,17 @@ final class LocalTx implements Tx
         LocalTx push(@Nullable LocalTx parent)
         {
             int depth = parent == null ? 0 : parent.depth + 1;
-            LocalTx tx = new LocalTx(this, parent, depth);
+            if (depth >= frames.length)
+            {
+                frames = Arrays.copyOf(frames, Math.max(depth + 1, frames.length << 1));
+            }
+            LocalTx tx = frames[depth];
+            if (tx == null)
+            {
+                tx = new LocalTx(this, parent, depth);
+                frames[depth] = tx;
+            }
+            tx.resetForOpen();
             top = tx;
             return tx;
         }

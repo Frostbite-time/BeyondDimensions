@@ -191,6 +191,69 @@ final class UnorderedTxJournal implements TxParticipant
             return;
         }
 
+        // 高频快路径：单键根提交（避免分配 PendingDelta 列表与记录对象）
+        if (dirtyCount == 1)
+        {
+            Entry entry = dirtyEntries.get(0);
+            dirtyEntries.clear();
+            advanceTxEpoch();
+
+            boolean nowExisted = entry.isIndexed();
+            long nowAmount = nowExisted ? entry.amount : 0L;
+            if (!nowExisted)
+            {
+                table.removeEntry(entry.key);
+            }
+
+            boolean amountChanged = nowAmount != entry.baseAmount;
+            boolean presenceChanged = nowExisted != entry.baseExisted;
+
+            if (nowExisted && entry.baseExisted)
+            {
+                if (entry.creationTime < 0L) entry.creationTime = entry.baseCreationTime;
+                if (entry.lastModifiedTime < 0L) entry.lastModifiedTime = entry.baseLastModifiedTime;
+            }
+
+            if (autoTime && nowExisted && (amountChanged || presenceChanged))
+            {
+                long now = owner.nowMillis();
+                if (!entry.baseExisted && entry.creationTime < 0L)
+                {
+                    entry.creationTime = now;
+                }
+                entry.lastModifiedTime = now;
+            }
+
+            if (!amountChanged && !presenceChanged)
+            {
+                return;
+            }
+
+            if (amountChanged)
+            {
+                long diff = Math.abs(nowAmount - entry.baseAmount);
+                boolean inserted = nowAmount > entry.baseAmount;
+                events.beginSuppressAny();
+                try
+                {
+                    owner.onChange();
+                }
+                finally
+                {
+                    events.endSuppressAny();
+                }
+                if (events.hasDeltaListeners())
+                {
+                    owner.fireDelta(entry.key, diff, inserted);
+                }
+            }
+            else
+            {
+                owner.onChange();
+            }
+            return;
+        }
+
         final boolean collectDeltas = events.hasDeltaListeners();
         boolean anyChange = false;
         boolean hasAmountChange = false;
@@ -252,7 +315,15 @@ final class UnorderedTxJournal implements TxParticipant
 
         if (hasAmountChange)
         {
-            events.runWithAnySuppressed(owner::onChange);
+            events.beginSuppressAny();
+            try
+            {
+                owner.onChange();
+            }
+            finally
+            {
+                events.endSuppressAny();
+            }
             if (deltas != null)
             {
                 for (int i = 0; i < deltas.size(); i++)

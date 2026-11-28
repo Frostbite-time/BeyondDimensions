@@ -16,7 +16,10 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * 有序、固定槽位的堆叠容器实现（箱子类）：允许同一 Key 占用多个槽位，支持槽位级事务回滚并在根提交时触发 {@link #onChange()}。
@@ -318,7 +321,7 @@ public class StackHandler implements IStackHandler
         long ins = Math.min(amount, room);
         if (ins <= 0L) return new KeyAmount(key, amount);
 
-        journal.recordSlotMutation(tx, slot);
+        journal.recordAmountMutation(tx, slot);
         table.setAmount(slot, table.amounts[slot] + ins);
         return new KeyAmount(key, amount - ins);
     }
@@ -344,7 +347,7 @@ public class StackHandler implements IStackHandler
                 long room = Math.max(0L, cap - table.amounts[slot]);
                 if (room <= 0L) continue;
                 long ins = Math.min(left, room);
-                journal.recordSlotMutation(tx, slot);
+                journal.recordAmountMutation(tx, slot);
                 table.setAmount(slot, table.amounts[slot] + ins);
                 left -= ins;
             }
@@ -387,14 +390,15 @@ public class StackHandler implements IStackHandler
         long take = Math.min(count, have);
         if (take <= 0L) return new KeyAmount(k, 0L);
 
-        journal.recordSlotMutation(tx, slot);
         long left = have - take;
         if (left == 0L)
         {
+            journal.recordSlotMutation(tx, slot);
             table.clearSlot(slot);
         }
         else
         {
+            journal.recordAmountMutation(tx, slot);
             table.setAmount(slot, left);
         }
         return new KeyAmount(k, take);
@@ -422,14 +426,15 @@ public class StackHandler implements IStackHandler
             if (have <= 0L) continue;
             long t = Math.min(need, have);
 
-            journal.recordSlotMutation(tx, slot);
             long left = have - t;
             if (left == 0L)
             {
+                journal.recordSlotMutation(tx, slot);
                 table.clearSlot(slot);
             }
             else
             {
+                journal.recordAmountMutation(tx, slot);
                 table.setAmount(slot, left);
             }
             taken += t;

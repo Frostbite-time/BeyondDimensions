@@ -66,14 +66,24 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
         if (fluidStack.isEmpty())
             return 0;
         int allAmount = fluidStack.getAmount();
-        return Tx.runInt(fluidAction.simulate(), tx -> (int) storage.insertAmount(new FluidStackKey(fluidStack), allAmount, tx));
+        try (Tx tx = Tx.openOrNested())
+        {
+            int inserted = (int) storage.insertAmount(new FluidStackKey(fluidStack), allAmount, tx);
+            if (!fluidAction.simulate()) tx.commit();
+            return inserted;
+        }
     }
 
     @Override
     public @NotNull FluidStack drain(@NotNull FluidStack fluidStack, FluidAction fluidAction)
     {
         if (fluidStack.isEmpty()) return FluidStack.EMPTY;
-        KeyAmount extracted = Tx.run(fluidAction.simulate(), tx -> storage.extract(new FluidStackKey(fluidStack), fluidStack.getAmount(), false, tx));
+        KeyAmount extracted;
+        try (Tx tx = Tx.openOrNested())
+        {
+            extracted = storage.extract(new FluidStackKey(fluidStack), fluidStack.getAmount(), false, tx);
+            if (!fluidAction.simulate()) tx.commit();
+        }
         if (extracted.isEmpty()) return FluidStack.EMPTY;
         Object out = extracted.toStack();
         return (out instanceof FluidStack result) ? result : FluidStack.EMPTY;
@@ -86,7 +96,12 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
         TypeBucket bucket = storage.getBucketRaw(FluidStackKey.ID);
         if (bucket == null || bucket.size() == 0) return FluidStack.EMPTY;
         IStackKey<?> key = bucket.get(0);
-        KeyAmount extracted = Tx.run(fluidAction.simulate(), tx -> storage.extract(key, count, false, tx));
+        KeyAmount extracted;
+        try (Tx tx = Tx.openOrNested())
+        {
+            extracted = storage.extract(key, count, false, tx);
+            if (!fluidAction.simulate()) tx.commit();
+        }
         if (extracted.isEmpty()) return FluidStack.EMPTY;
         Object out = extracted.toStack();
         return (out instanceof FluidStack result) ? result : FluidStack.EMPTY;

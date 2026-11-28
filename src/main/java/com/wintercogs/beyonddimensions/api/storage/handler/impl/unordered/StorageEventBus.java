@@ -92,21 +92,14 @@ final class StorageEventBus
         return () -> deltaListeners.remove(entry);
     }
 
-    /**
-     * 在增量广播前执行 {@code action}（如 {@code onChange()}），期间屏蔽 {@link #fireAny()}，
-     * 避免已订阅增量通知的监听者被重复触发全量重建。
-     */
-    void runWithAnySuppressed(Runnable action)
+    void beginSuppressAny()
     {
         suppressAnyDepth++;
-        try
-        {
-            action.run();
-        }
-        finally
-        {
-            suppressAnyDepth = Math.max(0, suppressAnyDepth - 1);
-        }
+    }
+
+    void endSuppressAny()
+    {
+        suppressAnyDepth = Math.max(0, suppressAnyDepth - 1);
     }
 
     void fireAny()
