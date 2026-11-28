@@ -6,6 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.*;
 import java.util.function.Predicate;
 
@@ -136,7 +137,7 @@ public final class UnifiedStorageRules
     public static final class Table<R>
     {
         private final List<Entry<R>> conditional = new ArrayList<>();
-        private final Map<IStackKey<?>, List<Entry<R>>> exact = new HashMap<>();
+        private final Object2ObjectOpenHashMap<IStackKey<?>, List<Entry<R>>> exact = new Object2ObjectOpenHashMap<>();
 
         private Table(List<Registration<R>> registrations)
         {

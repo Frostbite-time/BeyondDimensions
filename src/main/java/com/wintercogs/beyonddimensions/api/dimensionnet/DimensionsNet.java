@@ -10,6 +10,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.ErrorData;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.util.PlayerNameHelper;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
@@ -1042,7 +1043,7 @@ public class DimensionsNet extends SavedData
         this.managers.clear();
         this.players.clear();
         this.id = -99; // 用-99作为被删除的特殊标记
-        this.unifiedStorage.clearStorage();
+        Tx.commitVoid(this.unifiedStorage::clearStorage);
         // 容量与种类上限清零：还持有这份存储的界面与设备再存入时会被原样退回
         this.unifiedStorage.setSlotCapacity(0);
         this.unifiedStorage.setSlotMaxSize(0);

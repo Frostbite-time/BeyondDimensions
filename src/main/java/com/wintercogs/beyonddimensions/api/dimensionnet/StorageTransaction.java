@@ -1,28 +1,23 @@
 package com.wintercogs.beyonddimensions.api.dimensionnet;
 
-import com.mojang.logging.LogUtils;
 import com.wintercogs.beyonddimensions.api.dimensionnet.rule.*;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 
 /**
- * 统一存储的一次操作：按规则把请求算成网络的变化，先记在这里，不碰真实存储。
- * 模拟时直接丢弃；执行时一次性写入存储，再运行各计划的效果
+ * 统一存储的规则执行器：在当前 {@link TxContext} 中按 {@link UnifiedStorageRules} 执行插入/提取计划，
+ * 通过嵌套子事务完成单位试算与二分，并将 {@link StorageEffect} 延迟至根事务提交后运行。
  */
 final class StorageTransaction
 {
-    private static final Logger LOGGER = LogUtils.getLogger();
-
     /**
-     * 规则出错，整个操作作废；日志已由规则表记录
+     * 规则出错，整个本次规则操作作废；日志已由规则表记录
      */
     static final class RuleFailed extends RuntimeException
     {
@@ -33,14 +28,6 @@ final class StorageTransaction
     }
 
     private static final RuleFailed RULE_FAILED = new RuleFailed();
-
-    private record Undo(IStackKey<?> key, long previous, boolean existed)
-    {
-    }
-
-    private record Effect(UnifiedStorageRules.Entry<?> entry, StorageEffect effect, StorageRequest request, long amount)
-    {
-    }
 
     /**
      * 一条转换链上已经生效的规则
@@ -87,7 +74,7 @@ final class StorageTransaction
         @Override
         public long stored(IStackKey<?> key)
         {
-            return amountOf(key);
+            return storage.storedAmount(key);
         }
     }
 
@@ -95,20 +82,11 @@ final class StorageTransaction
     private final @Nullable Predicate<IStackKey<?>> admits;
     private final UnifiedStorageRules.Table<InsertRule> insertRules = UnifiedStorageRules.insertTable();
     private final UnifiedStorageRules.Table<ExtractRule> extractRules = UnifiedStorageRules.extractTable();
-    // 相对存储现有数量的增减，按首次变化的顺序
-    private final Map<IStackKey<?>, Long> changes = new LinkedHashMap<>();
-    private final List<Undo> journal = new ArrayList<>();
-    private final List<Effect> effects = new ArrayList<>();
-    private int slotsInUse;
 
-    /**
-     * @param admits 只接收最终加入的每种资源都满足它的部分，null 表示不限
-     */
     StorageTransaction(UnifiedStorage storage, @Nullable Predicate<IStackKey<?>> admits)
     {
         this.storage = storage;
         this.admits = admits;
-        this.slotsInUse = storage.slotsInUse();
     }
 
     static boolean hasInsertRule(IStackKey<?> key)
@@ -122,22 +100,48 @@ final class StorageTransaction
     }
 
     /**
-     * 加入 amount 个 key，返回接收的数量
+     * 在给定事务中按规则加入 amount 个 key，返回接收的数量。
+     * 若某条规则异常，自动回滚本操作产生的一切改动并返回 0。
      */
-    long insert(IStackKey<?> key, long amount)
+    long insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return insert(key, amount, null);
+        try (Tx scope = tx.openNested())
+        {
+            long accepted = insert(key, amount, null, scope);
+            if (accepted > 0L)
+            {
+                scope.commit();
+            }
+            return accepted;
+        }
+        catch (RuleFailed failed)
+        {
+            return 0L;
+        }
     }
 
     /**
-     * 交出 amount 个 key，返回交出的数量
+     * 在给定事务中按规则交出 amount 个 key，返回交出的数量。
+     * 若某条规则异常，自动回滚本操作产生的一切改动并返回 0。
      */
-    long extract(IStackKey<?> key, long amount)
+    long extract(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return extract(key, amount, null);
+        try (Tx scope = tx.openNested())
+        {
+            long delivered = extract(key, amount, null, scope);
+            if (delivered > 0L)
+            {
+                scope.commit();
+            }
+            return delivered;
+        }
+        catch (RuleFailed failed)
+        {
+            return 0L;
+        }
     }
 
-    private long insert(IStackKey<?> key, long amount, @Nullable Path path)
+    private long insert(IStackKey<?> key, long amount, @Nullable Path path, @NotNull TxContext tx)
     {
         for (var entry = insertRules.next(key, null); entry != null; entry = insertRules.next(key, entry))
         {
@@ -160,12 +164,12 @@ final class StorageTransaction
                 UnifiedStorage.endPlanning();
             }
             if (plan != null)
-                return apply(entry, plan, request, new Path(entry, path));
+                return apply(entry, plan, request, new Path(entry, path), tx);
         }
-        return add(key, amount);
+        return addDirect(key, amount, tx);
     }
 
-    private long extract(IStackKey<?> key, long amount, @Nullable Path path)
+    private long extract(IStackKey<?> key, long amount, @Nullable Path path, @NotNull TxContext tx)
     {
         for (var entry = extractRules.next(key, null); entry != null; entry = extractRules.next(key, entry))
         {
@@ -188,15 +192,12 @@ final class StorageTransaction
                 UnifiedStorage.endPlanning();
             }
             if (plan != null)
-                return apply(entry, plan, request, new Path(entry, path));
+                return apply(entry, plan, request, new Path(entry, path), tx);
         }
-        return remove(key, amount);
+        return removeDirect(key, amount, tx);
     }
 
-    /**
-     * 按计划处理请求，返回接收或交出的请求数量
-     */
-    private long apply(UnifiedStorageRules.Entry<?> entry, StoragePlan plan, Request request, Path path)
+    private long apply(UnifiedStorageRules.Entry<?> entry, StoragePlan plan, Request request, Path path, @NotNull TxContext tx)
     {
         if (plan.rejected())
             return 0L;
@@ -204,26 +205,35 @@ final class StorageTransaction
         long units = request.amount() / unit;
         if (plan.limit() >= 0L)
             units = Math.min(units, plan.limit() / unit);
-        long done = fit(units, k -> applyUnits(plan, request, k, path)) * unit;
+        long done = fit(units, tx, (k, attemptTx) -> applyUnits(plan, request, k, path, attemptTx)) * unit;
         if (done > 0L)
+        {
             for (StorageEffect effect : plan.effects())
-                effects.add(new Effect(entry, effect, request, done));
+            {
+                tx.deferEffect(() -> {
+                    try
+                    {
+                        effect.run(request, done);
+                    }
+                    catch (RuntimeException failure)
+                    {
+                        entry.report("running an effect", failure);
+                    }
+                });
+            }
+        }
         return done;
     }
 
-    /**
-     * k 个单位的变化是否全部成立；不成立时可能留下部分变化，由调用方退回
-     */
-    private boolean applyUnits(StoragePlan plan, Request request, long k, Path path)
+    private boolean applyUnits(StoragePlan plan, Request request, long k, Path path, @NotNull TxContext tx)
     {
         long amount = k * plan.unit();
-        // 请求的资源只由这一条规则决定，直接存入或扣出；计划里列出的变化才再经过规则
         if (plan instanceof InsertPlan insertPlan)
         {
-            if (insertPlan.keepsInput() && add(request.key(), amount) < amount)
+            if (insertPlan.keepsInput() && addDirect(request.key(), amount, tx) < amount)
                 return false;
         }
-        else if (remove(request.key(), amount) < amount)
+        else if (removeDirect(request.key(), amount, tx) < amount)
         {
             return false;
         }
@@ -238,136 +248,81 @@ final class StorageTransaction
             {
                 return false;
             }
-            long done = change.add() ? insert(change.key(), total, path) : extract(change.key(), total, path);
+            long done = change.add()
+                    ? insert(change.key(), total, path, tx)
+                    : extract(change.key(), total, path, tx);
             if (done < total)
                 return false;
         }
         return true;
     }
 
+    @FunctionalInterface
+    private interface UnitAttempt
+    {
+        boolean tryApply(long units, TxContext tx);
+    }
+
     /**
-     * 能完整成立的最大单位数：先试全部，不行再二分。成立的那份变化留在事务里
+     * 能完整成立的最大单位数：先试全部，不行再二分；成立的那份变更通过嵌套子事务提交合并到 {@code tx}。
      */
-    private long fit(long units, LongPredicate apply)
+    private long fit(long units, @NotNull TxContext tx, UnitAttempt attempt)
     {
         if (units <= 0L)
             return 0L;
-        int mark = journal.size();
-        int effectMark = effects.size();
-        if (apply.test(units))
-            return units;
-        rollback(mark, effectMark);
-        long fits = 0L, fails = units;
+
+        try (Tx full = tx.openNested())
+        {
+            if (attempt.tryApply(units, full))
+            {
+                full.commit();
+                return units;
+            }
+        }
+
+        long fits = 0L;
+        long fails = units;
         while (fails - fits > 1L)
         {
             long middle = fits + (fails - fits) / 2;
-            boolean ok = apply.test(middle);
-            rollback(mark, effectMark);
+            boolean ok;
+            try (Tx probe = tx.openNested())
+            {
+                ok = attempt.tryApply(middle, probe);
+            }
             if (ok)
                 fits = middle;
             else
                 fails = middle;
         }
-        if (fits > 0L && !apply.test(fits))
+
+        if (fits > 0L)
         {
-            // 同样的状态给出了不同的计划，放弃这一步
-            rollback(mark, effectMark);
-            return 0L;
-        }
-        return fits;
-    }
-
-    private long add(IStackKey<?> key, long amount)
-    {
-        if (amount <= 0L || admits != null && !admits.test(key))
-            return 0L;
-        long current = amountOf(key);
-        if (current <= 0L && slotsInUse >= storage.slotMaxSize)
-            return 0L;
-        long room = current >= storage.slotCapacity ? 0L : storage.slotCapacity - current;
-        long added = Math.min(room, amount);
-        if (added > 0L)
-            change(key, added);
-        return added;
-    }
-
-    private long remove(IStackKey<?> key, long amount)
-    {
-        long removed = Math.min(Math.max(0L, amountOf(key)), amount);
-        if (removed > 0L)
-            change(key, -removed);
-        return removed;
-    }
-
-    long amountOf(IStackKey<?> key)
-    {
-        return storage.storedAmount(key) + changes.getOrDefault(key, 0L);
-    }
-
-    private void change(IStackKey<?> key, long delta)
-    {
-        long before = amountOf(key);
-        Long previous = changes.get(key);
-        journal.add(new Undo(key, previous == null ? 0L : previous, previous != null));
-        changes.put(key, (previous == null ? 0L : previous) + delta);
-        countSlot(before, before + delta);
-    }
-
-    private void rollback(int mark, int effectMark)
-    {
-        for (int i = journal.size() - 1; i >= mark; i--)
-        {
-            Undo undo = journal.remove(i);
-            long before = amountOf(undo.key());
-            if (undo.existed())
-                changes.put(undo.key(), undo.previous());
-            else
-                changes.remove(undo.key());
-            countSlot(before, amountOf(undo.key()));
-        }
-        while (effects.size() > effectMark)
-            effects.remove(effects.size() - 1);
-    }
-
-    private void countSlot(long before, long after)
-    {
-        if (before <= 0L && after > 0L)
-            slotsInUse++;
-        else if (before > 0L && after <= 0L)
-            slotsInUse--;
-    }
-
-    /**
-     * 写入存储，再按顺序运行效果
-     */
-    void commit()
-    {
-        // 先扣后加，种类上限不会在中途被占满
-        for (Map.Entry<IStackKey<?>, Long> change : changes.entrySet())
-        {
-            long amount = -change.getValue();
-            if (amount > 0L && storage.removeWithoutRules(change.getKey(), amount) != amount)
-                LOGGER.error("Storage changed during a transaction; could not remove {} {}", amount, change.getKey());
-        }
-        for (Map.Entry<IStackKey<?>, Long> change : changes.entrySet())
-        {
-            long amount = change.getValue();
-            if (amount > 0L && storage.addWithoutRules(change.getKey(), amount) != 0L)
-                LOGGER.error("Storage changed during a transaction; could not add all of {} {}", amount, change.getKey());
-        }
-        changes.clear();
-        journal.clear();
-        for (Effect effect : List.copyOf(effects))
-        {
-            try
+            try (Tx chosen = tx.openNested())
             {
-                effect.effect().run(effect.request(), effect.amount());
+                if (attempt.tryApply(fits, chosen))
+                {
+                    chosen.commit();
+                    return fits;
+                }
             }
-            catch (RuntimeException failure)
-            {
-                effect.entry().report("running an effect", failure);
-            }
+            return 0L;
         }
-        effects.clear();
+        return 0L;
+    }
+
+    private long addDirect(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    {
+        if (amount <= 0L || (admits != null && !admits.test(key)))
+            return 0L;
+        long left = storage.addWithoutRules(key, amount, tx);
+        return Math.max(0L, amount - left);
+    }
+
+    private long removeDirect(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    {
+        if (amount <= 0L)
+            return 0L;
+        return storage.removeWithoutRules(key, amount, tx);
     }
 }

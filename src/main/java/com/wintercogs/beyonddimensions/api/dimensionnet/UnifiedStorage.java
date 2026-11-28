@@ -5,6 +5,7 @@ import com.wintercogs.beyonddimensions.api.storage.handler.impl.UnorderedStackHa
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import net.minecraft.tags.TagKey;
 import org.jetbrains.annotations.NotNull;
@@ -14,23 +15,17 @@ import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
 
-
 /**
  * 维度网络的统一存储：
- * - 策略采用“到0即删除”（继承 UnorderedStackHandlerRemoveZero）
- * - 在 onChange() 时对接 DimensionsNet.setDirty()，再广播变更（调用 super.onChange()）
- * - 资源进出都经过 {@link UnifiedStorageRules}：规则只给出计划，这里在一次事务里算完，接收的整单位一起提交，
- * 余量总是调用方交来的那种资源
- * - 注意：此存储仅用于维度网络，维度网络也仅使用此存储，以便存放一些维度网络专用特性
+ * - 策略采用“到0即删除”（继承 {@link UnorderedStackHandlerRemoveZero}）
+ * - 在 {@link #onChange()} 时对接 {@link DimensionsNet#setDirty()} 并广播变更
+ * - 资源进出经过 {@link UnifiedStorageRules}，计划试算与效果延迟复用当前事务
  */
 public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
 {
-    // 规则计算计划期间，同一线程不允许真正改动任何统一存储
+    // 规则计算计划期间，同一线程不允许直接改动任何统一存储
     private static final ThreadLocal<int[]> PLANNING = ThreadLocal.withInitial(() -> new int[1]);
 
-    /**
-     * 对应的维度网络，仅用于持久化脏标记
-     */
     private final DimensionsNet net;
 
     public UnifiedStorage(DimensionsNet net, UiTimestampPolicy uiTimestampPolicy)
@@ -55,7 +50,6 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
             @Override
             public void onChange()
             {
-                // no-op：空实现不做脏标记也不广播
             }
 
             @Override
@@ -85,26 +79,46 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
         {
             net.setDirty();
         }
-        // 调用基类的广播逻辑（Any/Delta 订阅）
         super.onChange();
     }
 
     @Override
-    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, boolean simulate)
+    public void clearStorage(@NotNull TxContext tx)
     {
-        return insert(key, amount, simulate, null);
+        checkNotPlanning();
+        super.clearStorage(tx);
+    }
+
+    @Override
+    public long setAmountByKey(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    {
+        checkNotPlanning();
+        return super.setAmountByKey(key, amount, tx);
+    }
+
+    @Override
+    public void setStackDirectly(int slot, IStackKey<?> newKey, long amount, @NotNull TxContext tx)
+    {
+        checkNotPlanning();
+        super.setStackDirectly(slot, newKey, amount, tx);
+    }
+
+    @Override
+    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    {
+        return insert(key, amount, (Predicate<IStackKey<?>>) null, tx);
     }
 
     /**
-     * 插入，并且只接收最终加入网络的每种资源都满足 admits 的部分，规则转换出的资源同样要满足
+     * 在事务中插入，并且只接收最终加入网络的每种资源都满足 admits 的部分，规则转换出的资源同样要满足。
      *
      * @param admits null 表示不限
      * @return 余量，总是传入的那种资源
      */
-    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, boolean simulate, @Nullable Predicate<IStackKey<?>> admits)
+    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @Nullable Predicate<IStackKey<?>> admits, @NotNull TxContext tx)
     {
-        if (!simulate)
-            checkNotPlanning();
+        Objects.requireNonNull(tx);
+        checkNotPlanning();
         if (key == null || key.isEmpty() || amount <= 0L)
             return new KeyAmount(Objects.requireNonNullElse(key, EmptyStackKey.INSTANCE), Math.max(0L, amount));
         // 没有网络的空存储不走规则，免得销毁类规则在没有网络时吞掉东西
@@ -112,26 +126,18 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
         {
             if (admits != null && !admits.test(key))
                 return new KeyAmount(key, amount);
-            return super.insert(key, amount, simulate);
+            return super.insert(key, amount, tx);
         }
-        StorageTransaction transaction = new StorageTransaction(this, admits);
-        long accepted;
-        try
-        {
-            accepted = transaction.insert(key, amount);
-        }
-        catch (StorageTransaction.RuleFailed failed)
-        {
-            return new KeyAmount(key, amount);
-        }
-        if (!simulate)
-            transaction.commit();
+        StorageTransaction ruleExec = new StorageTransaction(this, admits);
+        long accepted = ruleExec.insert(key, amount, tx);
         return new KeyAmount(key, amount - accepted);
     }
 
     @Override
-    public @NotNull KeyAmount extract(int slot, long amount, boolean simulate)
+    public @NotNull KeyAmount extract(int slot, long amount, @NotNull TxContext tx)
     {
+        Objects.requireNonNull(tx);
+        checkNotPlanning();
         if (amount <= 0L)
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
 
@@ -139,43 +145,31 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
         if (stack.isEmpty())
             return stack;
 
-        return extract(stack.key(), amount, simulate, false);
+        return extract(stack.key(), amount, false, tx);
     }
 
     /**
-     * 交出的总是网络里现成的资源；模糊匹配时先定下数量最多的变体，规则看到的就是它。
-     * 模拟给出 n 个时，状态不变的情况下不超过 n 个的实际提取总能足量交出
+     * 在事务中交出网络里现成的资源；模糊匹配时先定下数量最多的变体，规则看到的就是它。
      */
     @Override
-    public @NotNull KeyAmount extract(IStackKey<?> key, long amount, boolean simulate, boolean fuzzy)
+    public @NotNull KeyAmount extract(IStackKey<?> key, long amount, boolean fuzzy, @NotNull TxContext tx)
     {
-        if (!simulate)
-            checkNotPlanning();
+        Objects.requireNonNull(tx);
+        checkNotPlanning();
         if (key == null || amount <= 0L)
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         IStackKey<?> target = fuzzy ? mostAbundantVariant(key) : key;
         if (target == null)
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         if (net == null || !StorageTransaction.hasExtractRule(target))
-            return super.extract(target, amount, simulate, false);
-        StorageTransaction transaction = new StorageTransaction(this, null);
-        long delivered;
-        try
-        {
-            delivered = transaction.extract(target, amount);
-        }
-        catch (StorageTransaction.RuleFailed failed)
-        {
-            return new KeyAmount(target, 0L);
-        }
-        if (!simulate)
-            transaction.commit();
+            return super.extract(target, amount, false, tx);
+        StorageTransaction ruleExec = new StorageTransaction(this, null);
+        long delivered = ruleExec.extract(target, amount, tx);
         return new KeyAmount(target, delivered);
     }
 
     /**
-     * 取出资源放进别处，不需要先取后放回：先模拟能给出什么、对方能收下多少，再只取出收得下的数量。
-     * 模糊匹配只用来选定变体，之后按这个变体精确取出
+     * 取出资源放进外部（非事务）容器：先在模拟事务中确认能给出的具体变体与对方可接收量，再只取出收得下的数量。
      *
      * @param accepts 对方能收下多少，只模拟，不改动对方
      * @param place   把取出的资源放进对方，返回没放下的数量
@@ -183,20 +177,22 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
      */
     public @NotNull KeyAmount extractInto(IStackKey<?> key, long amount, boolean fuzzy, ToLongFunction<KeyAmount> accepts, ToLongFunction<KeyAmount> place)
     {
-        return ResourceTransfer.move(key, amount, (k, n, simulate) -> extract(k, n, simulate, simulate && fuzzy), this::insert, accepts, place);
+        return ResourceTransfer.moveFromHandler(this, key, amount, fuzzy, accepts, place);
     }
 
     @Override
-    public @NotNull KeyAmount extract(TagKey<?> tagKey, long amount, boolean simulate)
+    public @NotNull KeyAmount extract(TagKey<?> tagKey, long amount, @NotNull TxContext tx)
     {
+        Objects.requireNonNull(tx);
+        checkNotPlanning();
         var key = tagIndex().get(tagKey).stream().findFirst();
         if (key.isEmpty() || amount <= 0L)
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
 
-        return extract(key.get(), amount, simulate, false);
+        return extract(key.get(), amount, false, tx);
     }
 
-    /* ---------- 供事务使用 ---------- */
+    /* ---------- 供规则执行器使用 ---------- */
 
     static void beginPlanning()
     {
@@ -216,28 +212,22 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
 
     long storedAmount(IStackKey<?> key)
     {
-        return storage.getOrDefault(key, 0L);
-    }
-
-    int slotsInUse()
-    {
-        return slotIndex.size();
+        return getAmountByKey(key);
     }
 
     /**
-     * 不经过规则加入，返回没放下的数量，仅供事务内部处理
+     * 不经过规则加入，返回没放下的数量，仅供规则执行器在活跃事务内调用
      */
-    long addWithoutRules(IStackKey<?> key, long amount)
+    long addWithoutRules(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return super.insert(key, amount, false).amount();
+        return super.insert(key, amount, tx).amount();
     }
 
     /**
-     * 不经过规则扣除，返回扣除的数量，仅供事务内部处理
+     * 不经过规则扣除，返回扣除的数量，仅供规则执行器在活跃事务内调用
      */
-    long removeWithoutRules(IStackKey<?> key, long amount)
+    long removeWithoutRules(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return super.extract(key, amount, false, false).amount();
+        return super.extract(key, amount, false, tx).amount();
     }
-
 }
