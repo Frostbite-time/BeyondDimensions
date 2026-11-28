@@ -3,6 +3,7 @@ package com.wintercogs.beyonddimensions.integration.module.botania.storage;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.api.util.CapCtx;
 import com.wintercogs.beyonddimensions.util.BDMath;
 import net.minecraft.core.BlockPos;
@@ -84,9 +85,9 @@ public class ManaStackTypedHandler implements ManaCollector, ManaPool, ManaSpark
     public void receiveMana(int mana)
     {
         if (mana > 0)
-            storageHandler.insert(ManaStackKey.INSTANCE, mana, false);
-        else
-            storageHandler.extract(ManaStackKey.INSTANCE, -mana, false, false);
+            Tx.commitVoid(tx -> storageHandler.insert(ManaStackKey.INSTANCE, mana, tx));
+        else if (mana < 0)
+            Tx.commitVoid(tx -> storageHandler.extract(ManaStackKey.INSTANCE, -mana, false, tx));
     }
 
     @Override

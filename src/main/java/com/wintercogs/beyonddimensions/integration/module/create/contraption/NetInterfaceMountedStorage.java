@@ -309,15 +309,17 @@ public class NetInterfaceMountedStorage extends MountedItemStorage implements Ne
     private static void copyInto(StackHandler source, StackHandler target)
     {
         int slots = Math.min(source.getSlots(), target.getSlots());
-        for (int i = 0; i < slots; i++)
-        {
-            KeyAmount stack = source.getStackBySlot(i);
-            target.setStackDirectly(i, stack.key(), stack.amount());
-        }
-        for (int i = slots; i < target.getSlots(); i++)
-        {
-            target.setStackDirectly(i, EmptyStackKey.INSTANCE, 0);
-        }
+        com.wintercogs.beyonddimensions.api.storage.tx.Tx.commitVoid(tx -> {
+            for (int i = 0; i < slots; i++)
+            {
+                KeyAmount stack = source.getStackBySlot(i);
+                target.setStackDirectly(i, stack.key(), stack.amount(), tx);
+            }
+            for (int i = slots; i < target.getSlots(); i++)
+            {
+                target.setStackDirectly(i, EmptyStackKey.INSTANCE, 0, tx);
+            }
+        });
     }
 
 }

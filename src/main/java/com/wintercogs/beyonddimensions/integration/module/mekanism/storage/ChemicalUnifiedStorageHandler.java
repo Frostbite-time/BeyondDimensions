@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.integration.module.mekanism.storage;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import mekanism.api.Action;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalHandler;
@@ -49,7 +50,7 @@ public class ChemicalUnifiedStorageHandler implements IChemicalHandler
         // 凡通过handler机械化输入的物品无论以何方法，全部为自动插入
         if (stack.isEmpty())
             return;
-        storage.insert(new ChemicalStackKey(stack), stack.getAmount(), false);
+        Tx.commitVoid(tx -> storage.insert(new ChemicalStackKey(stack), stack.getAmount(), tx));
     }
 
     @Override
@@ -70,7 +71,7 @@ public class ChemicalUnifiedStorageHandler implements IChemicalHandler
     {
         if (stack.isEmpty())
             return ChemicalStack.EMPTY;
-        long remaining = storage.insert(new ChemicalStackKey(stack), stack.getAmount(), action.simulate()).amount();
+        long remaining = Tx.runLong(action.simulate(), tx -> storage.insert(new ChemicalStackKey(stack), stack.getAmount(), tx).amount());
         if (remaining > 0)
             return stack.copyWithAmount(remaining);
         return ChemicalStack.EMPTY;// 始终全部插入
@@ -80,7 +81,8 @@ public class ChemicalUnifiedStorageHandler implements IChemicalHandler
     @Override
     public @NotNull ChemicalStack extractChemical(int tank, long amount, Action action)
     {
-        if (storage.extract(new ChemicalStackKey(getChemicalInTank(tank)), amount, action.simulate(), false).toStack() instanceof ChemicalStack result)
+        Object out = Tx.run(action.simulate(), tx -> storage.extract(new ChemicalStackKey(getChemicalInTank(tank)), amount, false, tx)).toStack();
+        if (out instanceof ChemicalStack result)
             return result;
         else
             return ChemicalStack.EMPTY;
@@ -91,7 +93,7 @@ public class ChemicalUnifiedStorageHandler implements IChemicalHandler
     {
         if (stack.isEmpty())
             return ChemicalStack.EMPTY;
-        long remaining = storage.insert(new ChemicalStackKey(stack), stack.getAmount(), action.simulate()).amount();
+        long remaining = Tx.runLong(action.simulate(), tx -> storage.insert(new ChemicalStackKey(stack), stack.getAmount(), tx).amount());
         if (remaining > 0)
             return stack.copyWithAmount(remaining);
         return ChemicalStack.EMPTY;// 始终全部插入
@@ -101,7 +103,8 @@ public class ChemicalUnifiedStorageHandler implements IChemicalHandler
     @Override
     public @NotNull ChemicalStack extractChemical(long amount, Action action)
     {
-        if (storage.extract(new ChemicalStackKey(getChemicalInTank(0)), amount, action.simulate(), false).toStack() instanceof ChemicalStack result)
+        Object out = Tx.run(action.simulate(), tx -> storage.extract(new ChemicalStackKey(getChemicalInTank(0)), amount, false, tx)).toStack();
+        if (out instanceof ChemicalStack result)
             return result;
         else
             return ChemicalStack.EMPTY;
@@ -111,7 +114,8 @@ public class ChemicalUnifiedStorageHandler implements IChemicalHandler
     @Override
     public @NotNull ChemicalStack extractChemical(@NotNull ChemicalStack stack, Action action)
     {
-        if (storage.extract(new ChemicalStackKey(stack), stack.getAmount(), action.simulate(), false).toStack() instanceof ChemicalStack result)
+        Object out = Tx.run(action.simulate(), tx -> storage.extract(new ChemicalStackKey(stack), stack.getAmount(), false, tx)).toStack();
+        if (out instanceof ChemicalStack result)
             return result;
         else
             return ChemicalStack.EMPTY;

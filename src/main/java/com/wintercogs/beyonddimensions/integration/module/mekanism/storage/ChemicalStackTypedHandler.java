@@ -3,6 +3,7 @@ package com.wintercogs.beyonddimensions.integration.module.mekanism.storage;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import mekanism.api.Action;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalHandler;
@@ -133,7 +134,7 @@ public class ChemicalStackTypedHandler implements IChemicalHandler
     {
         int actualIndex = resolveActualIndex(tank);
         if (actualIndex < 0) return;
-        handlerStorage.setStackDirectly(actualIndex, new ChemicalStackKey(stack), stack.getAmount());
+        Tx.commitVoid(tx -> handlerStorage.setStackDirectly(actualIndex, new ChemicalStackKey(stack), stack.getAmount(), tx));
     }
 
     @Override
@@ -160,8 +161,7 @@ public class ChemicalStackTypedHandler implements IChemicalHandler
         int actualIndex = resolveActualIndex(tank);
         if (actualIndex < 0) return stack.copy();
 
-        KeyAmount remaining = handlerStorage.insert(actualIndex, new ChemicalStackKey(stack), stack.getAmount(), action.simulate());
-        long rem = remaining.amount();
+        long rem = Tx.runLong(action.simulate(), tx -> handlerStorage.insert(actualIndex, new ChemicalStackKey(stack), stack.getAmount(), tx).amount());
         return (rem > 0) ? stack.copyWithAmount(rem) : ChemicalStack.EMPTY;
     }
 
@@ -177,7 +177,7 @@ public class ChemicalStackTypedHandler implements IChemicalHandler
         int actualIndex = resolveActualIndex(tank);
         if (actualIndex < 0) return ChemicalStack.EMPTY;
 
-        Object out = handlerStorage.extract(actualIndex, amount, action.simulate()).toStack();
+        Object out = Tx.run(action.simulate(), tx -> handlerStorage.extract(actualIndex, amount, tx)).toStack();
         return (out instanceof ChemicalStack cs) ? cs : ChemicalStack.EMPTY;
     }
 
@@ -188,7 +188,7 @@ public class ChemicalStackTypedHandler implements IChemicalHandler
     public ChemicalStack insertChemical(ChemicalStack stack, Action action)
     {
         if (stack.isEmpty()) return ChemicalStack.EMPTY;
-        long remaining = handlerStorage.insert(new ChemicalStackKey(stack), stack.getAmount(), action.simulate()).amount();
+        long remaining = Tx.runLong(action.simulate(), tx -> handlerStorage.insert(new ChemicalStackKey(stack), stack.getAmount(), tx).amount());
         return (remaining > 0) ? stack.copyWithAmount(remaining) : ChemicalStack.EMPTY;
     }
 
@@ -208,7 +208,7 @@ public class ChemicalStackTypedHandler implements IChemicalHandler
         KeyAmount ka = handlerStorage.getStackBySlot(firstChemSlot);
         if (ka.isEmpty()) return ChemicalStack.EMPTY;
 
-        Object out = handlerStorage.extract(ka.key(), amount, action.simulate(), false).toStack();
+        Object out = Tx.run(action.simulate(), tx -> handlerStorage.extract(ka.key(), amount, false, tx)).toStack();
         return (out instanceof ChemicalStack cs) ? cs : ChemicalStack.EMPTY;
     }
 
@@ -219,7 +219,7 @@ public class ChemicalStackTypedHandler implements IChemicalHandler
     public ChemicalStack extractChemical(ChemicalStack stack, Action action)
     {
         if (stack.isEmpty()) return ChemicalStack.EMPTY;
-        Object out = handlerStorage.extract(new ChemicalStackKey(stack), stack.getAmount(), action.simulate(), false).toStack();
+        Object out = Tx.run(action.simulate(), tx -> handlerStorage.extract(new ChemicalStackKey(stack), stack.getAmount(), false, tx)).toStack();
         return (out instanceof ChemicalStack cs) ? cs : ChemicalStack.EMPTY;
     }
 }

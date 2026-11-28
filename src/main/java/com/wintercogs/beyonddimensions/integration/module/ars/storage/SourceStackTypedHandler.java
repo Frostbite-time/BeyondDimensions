@@ -3,6 +3,7 @@ package com.wintercogs.beyonddimensions.integration.module.ars.storage;
 import com.hollingsworth.arsnouveau.api.source.ISourceCap;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.util.BDMath;
 
 public class SourceStackTypedHandler implements ISourceCap
@@ -121,11 +122,11 @@ public class SourceStackTypedHandler implements ISourceCap
         int delta = target - current;
         if (delta > 0)
         {
-            handlerStorage.insert(SourceStackKey.INSTANCE, delta, false);
+            Tx.commitVoid(tx -> handlerStorage.insert(SourceStackKey.INSTANCE, delta, tx));
         }
         else if (delta < 0)
         {
-            handlerStorage.extract(SourceStackKey.INSTANCE, -delta, false, false);
+            Tx.commitVoid(tx -> handlerStorage.extract(SourceStackKey.INSTANCE, -delta, false, tx));
         }
     }
 
@@ -140,8 +141,7 @@ public class SourceStackTypedHandler implements ISourceCap
     public int receiveSource(int amount, boolean sim)
     {
         if (amount <= 0) return 0;
-        long rem = handlerStorage.insert(SourceStackKey.INSTANCE, amount, sim).amount();
-        long ins = amount - rem;
+        long ins = Tx.runLong(sim, tx -> handlerStorage.insertAmount(SourceStackKey.INSTANCE, amount, tx));
         return ins <= 0 ? 0 : (int) ins;
     }
 
@@ -150,7 +150,7 @@ public class SourceStackTypedHandler implements ISourceCap
     public int extractSource(int amount, boolean sim)
     {
         if (amount <= 0) return 0;
-        long out = handlerStorage.extract(SourceStackKey.INSTANCE, amount, sim, false).amount();
+        long out = Tx.runLong(sim, tx -> handlerStorage.extract(SourceStackKey.INSTANCE, amount, false, tx).amount());
         return out <= 0 ? 0 : (int) out;
     }
 }

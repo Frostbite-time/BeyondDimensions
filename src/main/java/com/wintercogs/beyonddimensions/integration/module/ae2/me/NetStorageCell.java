@@ -9,6 +9,7 @@ import appeng.api.storage.cells.StorageCell;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.integration.module.ae2.AEHelper;
 import net.minecraft.network.chat.Component;
 
@@ -72,7 +73,7 @@ public class NetStorageCell implements StorageCell
     public long insert(AEKey what, long amount, Actionable mode, IActionSource source)
     {
         return AEHelper.fromAEKeyToIStack(what)
-                .map(stack -> amount - storage.insert(stack, amount, mode.isSimulate()).amount())
+                .map(stack -> Tx.runLong(mode.isSimulate(), tx -> storage.insertAmount(stack, amount, tx)))
                 .orElse(0L);
     }
 
@@ -80,7 +81,7 @@ public class NetStorageCell implements StorageCell
     public long extract(AEKey what, long amount, Actionable mode, IActionSource source)
     {
         return AEHelper.fromAEKeyToIStack(what)
-                .map(stack -> storage.extract(stack, amount, mode.isSimulate(), false).amount())
+                .map(stack -> Tx.runLong(mode.isSimulate(), tx -> storage.extract(stack, amount, false, tx).amount()))
                 .orElse(0L);
     }
 

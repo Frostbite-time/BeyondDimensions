@@ -3,6 +3,7 @@ package com.wintercogs.beyonddimensions.integration.module.ifs.storage;
 import com.buuz135.industrialforegoingsouls.capabilities.ISoulHandler;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.util.BDMath;
 
 public class WardenSoulUnifiedStorageHandler implements ISoulHandler
@@ -48,13 +49,13 @@ public class WardenSoulUnifiedStorageHandler implements ISoulHandler
     @Override
     public int fill(int amount, Action action)
     {
-        return (int) (amount - storage.insert(WardenSoulStackKey.INSTANCE, amount, action.simulate()).amount());
+        return Tx.runInt(action.simulate(), tx -> (int) storage.insertAmount(WardenSoulStackKey.INSTANCE, amount, tx));
     }
 
     // 返回提取量
     @Override
     public int drain(int amount, Action action)
     {
-        return (int) storage.extract(WardenSoulStackKey.INSTANCE, amount, action.simulate(), false).amount();
+        return Tx.runInt(action.simulate(), tx -> (int) storage.extract(WardenSoulStackKey.INSTANCE, amount, false, tx).amount());
     }
 }

@@ -4,6 +4,7 @@ import com.hollingsworth.arsnouveau.api.source.ISourceTile;
 import com.hollingsworth.arsnouveau.api.source.SourceManager;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.block.entity.NetedBlockEntity;
 import com.wintercogs.beyonddimensions.integration.module.ars.caps.SourcePathwayProvider;
 import com.wintercogs.beyonddimensions.integration.module.ars.init.ArsModuleBlockEntities;
@@ -74,8 +75,7 @@ public class SourcePathwayBlockEntity extends NetedBlockEntity implements ISourc
         DimensionsNet net = getNet();
         if (net != null)
         {
-            // 此处转换安全
-            return amount - (int) net.getUnifiedStorage().insert(SourceStackKey.INSTANCE, amount, simulate).amount();
+            return Tx.runInt(simulate, tx -> (int) net.getUnifiedStorage().insertAmount(SourceStackKey.INSTANCE, amount, tx));
         }
         return 0;
     }
@@ -99,8 +99,7 @@ public class SourcePathwayBlockEntity extends NetedBlockEntity implements ISourc
         DimensionsNet net = getNet();
         if (net != null)
         {
-            // 此处转换安全
-            return (int) net.getUnifiedStorage().extract(SourceStackKey.INSTANCE, amount, simulate, false).amount();
+            return Tx.runInt(simulate, tx -> (int) net.getUnifiedStorage().extract(SourceStackKey.INSTANCE, amount, false, tx).amount());
         }
         return 0;
     }

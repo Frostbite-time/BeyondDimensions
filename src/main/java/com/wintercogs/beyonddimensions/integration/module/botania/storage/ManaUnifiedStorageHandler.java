@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.integration.module.botania.storage;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.api.util.CapCtx;
 import com.wintercogs.beyonddimensions.util.BDMath;
 import net.minecraft.core.BlockPos;
@@ -72,9 +73,9 @@ public class ManaUnifiedStorageHandler implements ManaCollector, ManaPool, ManaS
     public void receiveMana(int mana)
     {
         if (mana > 0)
-            storage.insert(ManaStackKey.INSTANCE, mana, false);
-        else
-            storage.extract(ManaStackKey.INSTANCE, -mana, false, false);
+            Tx.commitVoid(tx -> storage.insert(ManaStackKey.INSTANCE, mana, tx));
+        else if (mana < 0)
+            Tx.commitVoid(tx -> storage.extract(ManaStackKey.INSTANCE, -mana, false, tx));
     }
 
     @Override

@@ -15,6 +15,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import dev.latvian.mods.kubejs.plugin.KubeJSPlugin;
 import dev.latvian.mods.kubejs.script.BindingRegistry;
 import dev.latvian.mods.kubejs.script.ScriptManager;
@@ -36,6 +37,7 @@ public class BD_KubeJSPlugin implements KubeJSPlugin
         }
         bindings.add("IStackHandler", IStackHandler.class);
         bindings.add("StackHandler", StackHandler.class);
+        bindings.add("Tx", Tx.class);
         bindings.add("LongType", LongType.class);
         bindings.add("IStackKey", IStackKey.class);
         bindings.add("KeyAmount", KeyAmount.class);

@@ -6,6 +6,7 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.external.ExternalStorageProvider;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.integration.module.rs.RSHelper;
 import com.wintercogs.beyonddimensions.integration.module.rs.block.entity.RSNetPathwayBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -51,7 +52,7 @@ public class BD_RSExternalStorageProvider implements ExternalStorageProvider
         if (us == null) return 0L;
 
         return RSHelper.fromRSKeyToIStack(resourceKey)
-                .map(s -> us.extract(s, amount, action == Action.SIMULATE, false).amount())
+                .map(s -> Tx.runLong(action == Action.SIMULATE, tx -> us.extract(s, amount, false, tx).amount()))
                 .orElse(0L);
     }
 
@@ -65,7 +66,7 @@ public class BD_RSExternalStorageProvider implements ExternalStorageProvider
         if (us == null) return 0L;
 
         return RSHelper.fromRSKeyToIStack(resourceKey)
-                .map(s -> amount - us.insert(s, amount, action == Action.SIMULATE).amount())
+                .map(s -> Tx.runLong(action == Action.SIMULATE, tx -> us.insertAmount(s, amount, tx)))
                 .orElse(0L);
     }
 

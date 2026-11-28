@@ -4,6 +4,7 @@ package com.wintercogs.beyonddimensions.integration.module.ars.storage;
 import com.hollingsworth.arsnouveau.api.source.ISourceCap;
 import com.wintercogs.beyonddimensions.BeyondDimensions;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.util.BDMath;
 
 // 对ISourceCap的适配器，由于ISource类本身注释不完善，方法实现具体使用按照SourceStorage的实现和注释推测
@@ -89,9 +90,9 @@ public class SourceUnifiedStorageHandler implements ISourceCap
         long operation = wanted - actualInside;
         BeyondDimensions.LOGGER.info("The source amount of a network was set from outside, which may cause errors; final source amount set to: {}", wanted);
         if (operation > 0)
-            storage.insert(SourceStackKey.INSTANCE, operation, false);
+            Tx.commitVoid(tx -> storage.insert(SourceStackKey.INSTANCE, operation, tx));
         else
-            storage.extract(SourceStackKey.INSTANCE, -operation, false, false);
+            Tx.commitVoid(tx -> storage.extract(SourceStackKey.INSTANCE, -operation, false, tx));
     }
 
     // 强行设置最大值，不生效，因为UnifiedStorage的容量仅由容器决定（新生魔艺并未使用过这个方法，可以放心）
@@ -105,13 +106,13 @@ public class SourceUnifiedStorageHandler implements ISourceCap
     @Override
     public int receiveSource(int amount, boolean sim)
     {
-        return (int) (amount - storage.insert(SourceStackKey.INSTANCE, amount, sim).amount());
+        return Tx.runInt(sim, tx -> (int) storage.insertAmount(SourceStackKey.INSTANCE, amount, tx));
     }
 
     // 返回导出量
     @Override
     public int extractSource(int amount, boolean sim)
     {
-        return (int) storage.extract(SourceStackKey.INSTANCE, amount, sim, false).amount();
+        return Tx.runInt(sim, tx -> (int) storage.extract(SourceStackKey.INSTANCE, amount, false, tx).amount());
     }
 }

@@ -4,6 +4,7 @@ import com.buuz135.industrialforegoingsouls.capabilities.ISoulHandler;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.util.BDMath;
 import net.minecraft.resources.ResourceLocation;
 
@@ -134,8 +135,7 @@ public class WardenSoulStackTypedHandler implements ISoulHandler
     public int fill(int amount, Action action)
     {
         if (amount <= 0) return 0;
-        long remaining = handlerStorage.insert(WardenSoulStackKey.INSTANCE, amount, action.simulate()).amount();
-        return BDMath.clampLongToInt(amount - remaining);
+        return BDMath.clampLongToInt(Tx.runLong(action.simulate(), tx -> handlerStorage.insertAmount(WardenSoulStackKey.INSTANCE, amount, tx)));
     }
 
     /**
@@ -145,8 +145,7 @@ public class WardenSoulStackTypedHandler implements ISoulHandler
     public int drain(int amount, Action action)
     {
         if (amount <= 0) return 0;
-        long taken = handlerStorage.extract(WardenSoulStackKey.INSTANCE, amount, action.simulate(), false).amount();
-        return BDMath.clampLongToInt(taken);
+        return BDMath.clampLongToInt(Tx.runLong(action.simulate(), tx -> handlerStorage.extract(WardenSoulStackKey.INSTANCE, amount, false, tx).amount()));
     }
 }
 
