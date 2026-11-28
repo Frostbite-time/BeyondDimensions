@@ -8,6 +8,7 @@ import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.item.NetMagnetItem;
 import com.wintercogs.beyonddimensions.common.menu.machine.MachineMenu;
@@ -110,10 +111,12 @@ public class NetMagnetMenu extends BDBaseMenu implements MachineMenu
         if (!playerInventory.player.level().isClientSide())
         {
             List<KeyAmount> stacks = menuStack.getOrDefault(BDDataComponents.ISTACK_SLOTS, new ArrayList<>());
-            for (int i = 0; i < Math.min(stacks.size(), storage.getSlots()); i++)
-            {
-                storage.insert(i, stacks.get(i).key(), stacks.get(i).amount(), false);
-            }
+            Tx.commitVoid(tx -> {
+                for (int i = 0; i < Math.min(stacks.size(), storage.getSlots()); i++)
+                {
+                    storage.insert(i, stacks.get(i).key(), stacks.get(i).amount(), tx);
+                }
+            });
         }
         initialized = true;
 

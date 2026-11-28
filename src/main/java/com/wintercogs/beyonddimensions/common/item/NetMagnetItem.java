@@ -5,6 +5,7 @@ import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
@@ -167,10 +168,13 @@ public class NetMagnetItem extends BaseMachineItem
                         long xpFluid = xp * 20L;
                         FluidStackKey xpStack = new FluidStackKey(new FluidStack(BDFluids.XP_FLUID.source(), 1));
 
-                        if (storage.insert(xpStack, xpFluid, true).isEmpty())
+                        try (Tx tx = Tx.openOrNested())
                         {
-                            orb.discard();
-                            storage.insert(xpStack, xpFluid, false);
+                            if (storage.insert(xpStack, xpFluid, tx).isEmpty())
+                            {
+                                tx.commit();
+                                orb.discard();
+                            }
                         }
                     }
                 }
@@ -249,7 +253,7 @@ public class NetMagnetItem extends BaseMachineItem
     {
         if (stack.isEmpty())
             return stack;
-        long left = storage.insert(new ItemStackKey(stack), stack.getCount(), false).amount();
+        long left = Tx.commit(tx -> storage.insert(new ItemStackKey(stack), stack.getCount(), tx).amount());
         return stack.copyWithCount((int) left);
     }
 
@@ -397,9 +401,14 @@ public class NetMagnetItem extends BaseMachineItem
                     FluidStackKey fluidKey = new FluidStackKey(extracted);
                     if (filterMode.passes(filterSlots, fluidKey, fuzzy))
                     {
-                        if (storage.insert(fluidKey, amount, true).isEmpty())
+                        boolean accepted;
+                        try (Tx tx = Tx.openOrNested())
                         {
-                            storage.insert(fluidKey, amount, false);
+                            accepted = storage.insert(fluidKey, amount, tx).isEmpty();
+                            if (accepted) tx.commit();
+                        }
+                        if (accepted)
+                        {
                             // 清空方块 & 通知客户端
                             BlockState state = level.getBlockState(pos);
                             if (state.getBlock() instanceof BucketPickup pickup && !(state.getBlock() instanceof LiquidBlock))

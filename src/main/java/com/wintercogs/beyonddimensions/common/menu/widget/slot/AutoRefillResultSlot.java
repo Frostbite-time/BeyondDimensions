@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.common.menu.widget.slot;
 
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.menu.widget.CraftingWidget;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.entity.player.Player;
@@ -79,7 +80,8 @@ public class AutoRefillResultSlot extends ResultSlot
                         ItemStackKey toRemoveKey = new ItemStackKey(slotStack);
 
                         // 优先尝试存储系统
-                        int extracted = (int) crafting.storage().extract(toRemoveKey, itemsToRemove, false, false).amount();
+                        int need = itemsToRemove;
+                        int extracted = Tx.runInt(false, tx -> (int) crafting.storage().extract(toRemoveKey, need, false, tx).amount());
                         itemsToRemove -= extracted;
 
                         // 存储系统不足时尝试玩家背包
@@ -123,7 +125,8 @@ public class AutoRefillResultSlot extends ResultSlot
                     // 继续填入存储
                     if (remainderCount > 0)
                     {
-                        remainderCount = (int) crafting.storage().insert(remainderKey, remainderCount, false).amount();
+                        int toInsert = remainderCount;
+                        remainderCount = Tx.runInt(false, tx -> (int) crafting.storage().insert(remainderKey, toInsert, tx).amount());
                     }
                     // 随后填充玩家背包
                     if (remainderCount > 0)

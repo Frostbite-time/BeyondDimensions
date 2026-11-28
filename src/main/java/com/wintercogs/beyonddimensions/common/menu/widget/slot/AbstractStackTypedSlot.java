@@ -5,6 +5,8 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import com.wintercogs.beyonddimensions.common.menu.BDBaseMenu;
 import com.wintercogs.beyonddimensions.util.BDMath;
 import net.minecraft.world.Container;
@@ -196,16 +198,14 @@ public abstract class AbstractStackTypedSlot extends Slot
         // 涉及非标记槽的直接设置建议从服务端获取storage进行，而不是通过slot进行
     }
 
-    // 有序槽位只取出当前槽中数量，无序槽位从整个存储中取出
-    // 另一种类型的safeInsert，专用于此种槽位
-    // 返回余量
+    // 有序槽位只存入当前槽，无序槽位存入整个存储；返回余量
     public KeyAmount safeInsert(IStackKey<?> key, long amount)
     {
-        return safeInsert(key, amount, false);
+        return Tx.commit(tx -> safeInsert(key, amount, tx));
     }
 
-    // simulate 为真时只算出余量，不改动存储
-    public abstract KeyAmount safeInsert(IStackKey<?> key, long amount, boolean simulate);
+    // 在事务中插入，返回余量
+    public abstract KeyAmount safeInsert(IStackKey<?> key, long amount, @NotNull TxContext tx);
 
     // 对于有序槽位，应当从当前槽位中取出对应种类stack的对应数量
     // 对于无序槽位，应当从整个存储中取出对应种类stack的对应数量

@@ -4,6 +4,7 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
 import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
@@ -106,7 +107,8 @@ public class NetRestockerItem extends BaseMachineItem
                         && !slotMatchesTemplate(currentStack, template, fuzzyMode))
                 {
                     ItemStackKey currentKey = new ItemStackKey(currentStack);
-                    KeyAmount remainder = storage.insert(currentKey, currentStack.getCount(), false);
+                    int count = currentStack.getCount();
+                    KeyAmount remainder = Tx.commit(tx -> storage.insert(currentKey, count, tx));
                     int accepted = currentStack.getCount() - BDMath.clampLongToInt(remainder.amount());
                     if (accepted > 0)
                     {
@@ -185,14 +187,13 @@ public class NetRestockerItem extends BaseMachineItem
                 if (!simulatedExtract.isEmpty())
                 {
                     ItemStackKey currentKey = new ItemStackKey(simulatedExtract);
-                    KeyAmount remainder = storage.insert(currentKey, simulatedExtract.getCount(), true);
-                    int accepted = simulatedExtract.getCount() - BDMath.clampLongToInt(remainder.amount());
+                    int accepted = BDMath.clampLongToInt(Tx.runLong(true, tx -> storage.insertAmount(currentKey, simulatedExtract.getCount(), tx)));
                     if (accepted > 0)
                     {
                         ItemStack extracted = handler.extractItem(templateSlot, accepted, false);
                         if (!extracted.isEmpty())
                         {
-                            storage.insert(new ItemStackKey(extracted), extracted.getCount(), false);
+                            Tx.commitVoid(tx -> storage.insert(new ItemStackKey(extracted), extracted.getCount(), tx));
                             currentStack = handler.getStackInSlot(templateSlot);
                         }
                     }

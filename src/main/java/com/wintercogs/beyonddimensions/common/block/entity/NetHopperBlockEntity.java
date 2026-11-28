@@ -6,6 +6,7 @@ import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDBlockEntities;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
@@ -167,11 +168,13 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
                     IStackKey<?> itemKey = new ItemStackKey(itemStack);
                     if (matchesFilter(itemKey))
                     {
-                        if (storage.insert(itemKey, itemStack.getCount(), true).isEmpty()) // 表示能成功插入
+                        try (Tx tx = Tx.openOrNested())
                         {
-                            itemEntity.discard();
-                            // workContent之前已经由shouldWork检查过net的存在性
-                            storage.insert(itemKey, itemStack.getCount(), false);
+                            if (storage.insert(itemKey, itemStack.getCount(), tx).isEmpty())
+                            {
+                                tx.commit();
+                                itemEntity.discard();
+                            }
                         }
                     }
                 }
@@ -191,10 +194,13 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
                         long xpFluid = xp * 20L;
                         FluidStackKey xpKey = new FluidStackKey(new FluidStack(BDFluids.XP_FLUID.source(), 1));
 
-                        if (storage.insert(xpKey, xpFluid, true).isEmpty())
+                        try (Tx tx = Tx.openOrNested())
                         {
-                            orb.discard();
-                            storage.insert(xpKey, xpFluid, false);
+                            if (storage.insert(xpKey, xpFluid, tx).isEmpty())
+                            {
+                                tx.commit();
+                                orb.discard();
+                            }
                         }
                     }
                 }
@@ -322,9 +328,14 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
                     FluidStackKey fluidKey = new FluidStackKey(extracted);
                     if (matchesFilter(fluidKey))
                     {
-                        if (storage.insert(fluidKey, extracted.getAmount(), true).isEmpty())
+                        boolean accepted;
+                        try (Tx tx = Tx.openOrNested())
                         {
-                            storage.insert(fluidKey, extracted.getAmount(), false);
+                            accepted = storage.insert(fluidKey, extracted.getAmount(), tx).isEmpty();
+                            if (accepted) tx.commit();
+                        }
+                        if (accepted)
+                        {
                             // 清空方块 & 通知客户端
                             BlockState state = level.getBlockState(pos);
                             if (state.getBlock() instanceof BucketPickup pickup && !(state.getBlock() instanceof LiquidBlock))

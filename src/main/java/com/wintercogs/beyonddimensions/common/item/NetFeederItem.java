@@ -5,6 +5,7 @@ import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
 import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
@@ -116,14 +117,15 @@ public class NetFeederItem extends BaseMachineItem
                 {
                     ItemStack foodStack = foodKey.copyStackWithCount(1);
                     Item foodItem = foodStack.getItem();
+                    ItemStackKey targetFood = foodKey;
                     // 从网络取到了才吃
-                    if (!storage.extract(foodKey, 1, false, false).isEmpty())
+                    if (!Tx.commit(tx -> storage.extract(targetFood, 1, false, tx)).isEmpty())
                     {
                         ItemStack remaining = EventHooks.onItemUseFinish(player, foodStack.copy(), 0, foodItem.finishUsingItem(foodStack, level, player));
                         if (!remaining.isEmpty())
                         {
                             // 剩余堆叠插送回去
-                            KeyAmount remainingAgain = storage.insert(new ItemStackKey(remaining), remaining.getCount(), false);
+                            KeyAmount remainingAgain = Tx.commit(tx -> storage.insert(new ItemStackKey(remaining), remaining.getCount(), tx));
                             if (!remainingAgain.isEmpty()) //防止某些带NBT物品改变NBT导致存储的种类不够用
                             {
                                 player.drop((ItemStack) remainingAgain.toStack(), false);

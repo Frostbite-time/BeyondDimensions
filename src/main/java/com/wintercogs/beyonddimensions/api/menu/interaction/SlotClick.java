@@ -5,6 +5,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import com.wintercogs.beyonddimensions.common.menu.BDBaseMenu;
 import com.wintercogs.beyonddimensions.common.menu.widget.slot.AbstractStackTypedSlot;
 import com.wintercogs.beyonddimensions.common.menu.widget.slot.DisorderedStackTypedSlot;
@@ -252,32 +253,32 @@ public final class SlotClick
     }
 
     /**
-     * 存入资源，返回没能存入的部分。存储网格存进整个网络，有序槽只存进这一格
+     * 在事务中存入资源，返回没能存入的部分。存储网格存进整个网络，有序槽只存进这一格
      */
-    public KeyAmount insert(IStackKey<?> key, long amount, boolean simulate)
+    public KeyAmount insert(IStackKey<?> key, long amount, TxContext tx)
     {
         return switch (kind)
         {
-            case STORAGE -> typed.getStorage().insert(key, amount, simulate);
-            case ORDERED -> typed.getStorage().insert(typed.getSlotIndex(), key, amount, simulate);
+            case STORAGE -> typed.getStorage().insert(key, amount, tx);
+            case ORDERED -> typed.getStorage().insert(typed.getSlotIndex(), key, amount, tx);
             case FLAG, VANILLA -> new KeyAmount(key, amount);
         };
     }
 
     /**
-     * 取出资源，返回实际取出的部分。有序槽只从这一格取
+     * 在事务中取出资源，返回实际取出的部分。有序槽只从这一格取
      */
-    public KeyAmount extract(IStackKey<?> key, long amount, boolean simulate)
+    public KeyAmount extract(IStackKey<?> key, long amount, TxContext tx)
     {
         return switch (kind)
         {
-            case STORAGE -> typed.getStorage().extract(key, amount, simulate, false);
+            case STORAGE -> typed.getStorage().extract(key, amount, false, tx);
             case ORDERED ->
             {
                 KeyAmount inSlot = typed.getStack();
                 yield inSlot.isEmpty() || !inSlot.key().isSameTypeSameComponents(key)
                         ? empty()
-                        : typed.getStorage().extract(typed.getSlotIndex(), amount, simulate);
+                        : typed.getStorage().extract(typed.getSlotIndex(), amount, tx);
             }
             case FLAG, VANILLA -> empty();
         };

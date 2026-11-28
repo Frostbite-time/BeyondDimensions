@@ -2,6 +2,7 @@ package com.wintercogs.beyonddimensions.common.dimensionnet;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDItems;
 import com.wintercogs.beyonddimensions.common.init.BDNetTasks;
 import com.wintercogs.beyonddimensions.config.ServerConfigRuntime;
@@ -31,6 +32,6 @@ public final class CrystalTimer
         if (server.overworld().getGameTime() % (interval * 20L) != 0)
             return;
         ItemStack stack = new ItemStack(BDItems.SHATTERED_SPACE_TIME_CRYSTALLIZATION.get(), 1);
-        net.getUnifiedStorage().insert(new ItemStackKey(stack), stack.getCount(), false);
+        Tx.commitVoid(tx -> net.getUnifiedStorage().insert(new ItemStackKey(stack), stack.getCount(), tx));
     }
 }

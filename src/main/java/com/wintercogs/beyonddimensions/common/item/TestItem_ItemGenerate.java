@@ -3,6 +3,7 @@ package com.wintercogs.beyonddimensions.common.item;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -52,15 +53,17 @@ public class TestItem_ItemGenerate extends Item
                 // 生成100种随机物品
                 int count = Math.min(100, allItems.size());
 
-                for (int i = 0; i < count; i++)
-                {
-                    Item item = allItems.get(i);
-                    int amount = 100 + random.nextInt(201); // 生成100-300之间的随机数量
+                Tx.commitVoid(tx -> {
+                    for (int i = 0; i < count; i++)
+                    {
+                        Item item = allItems.get(i);
+                        int amount = 100 + random.nextInt(201); // 生成100-300之间的随机数量
 
-                    ItemStackKey stack = new ItemStackKey(new ItemStack(item, 1));
+                        ItemStackKey stack = new ItemStackKey(new ItemStack(item, 1));
 
-                    storage.insert(stack, amount, false);
-                }
+                        storage.insert(stack, amount, tx);
+                    }
+                });
             }
         }
 

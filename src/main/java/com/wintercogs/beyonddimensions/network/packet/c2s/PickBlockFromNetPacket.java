@@ -6,6 +6,7 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
@@ -56,7 +57,8 @@ public record PickBlockFromNetPacket(ItemStack targetStack) implements CustomPac
 
         if (target != null && player.getMainHandItem().isEmpty())
         {
-            ItemStack extract = (ItemStack) storage.extract(target, target.getVanillaMaxStackSize(), false, false).toStack();
+            IStackKey<?> keyToExtract = target;
+            ItemStack extract = (ItemStack) Tx.commit(tx -> storage.extract(keyToExtract, keyToExtract.getVanillaMaxStackSize(), false, tx)).toStack();
             player.setItemInHand(InteractionHand.MAIN_HAND, extract);
         }
     }

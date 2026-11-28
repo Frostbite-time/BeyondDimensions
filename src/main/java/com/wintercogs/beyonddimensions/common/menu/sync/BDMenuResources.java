@@ -442,14 +442,14 @@ public final class BDMenuResources implements AutoCloseable
                 throw new IllegalArgumentException("Removed referenced resource");
         });
 
-        ordered.forEachChange(appliedOrdered, (slot, previous, current) -> {
+        com.wintercogs.beyonddimensions.api.storage.tx.Tx.commitVoid(tx -> ordered.forEachChange(appliedOrdered, (slot, previous, current) -> {
             Ordered row = current == null ? previous : current;
             var target = (AbstractStackTypedSlot) menu.slots.get(row.slot());
             if (current == null || row.resource() == 0)
-                target.getStorage().setStackDirectly(row.index(), ItemStackKey.EMPTY, 0);
+                target.getStorage().setStackDirectly(row.index(), ItemStackKey.EMPTY, 0, tx);
             else
-                target.getStorage().setStackDirectly(row.index(), catalog.get(row.resource()).key(), row.count());
-        });
+                target.getStorage().setStackDirectly(row.index(), catalog.get(row.resource()).key(), row.count(), tx);
+        }));
 
         // 移除在前、更新在后，同一资源在同一组内只保留最后的结果
         Map<Integer, LinkedHashMap<IStackKey<?>, Amount>> deltas = new HashMap<>();

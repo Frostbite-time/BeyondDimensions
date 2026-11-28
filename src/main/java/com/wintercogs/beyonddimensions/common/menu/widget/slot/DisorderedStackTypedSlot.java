@@ -4,7 +4,10 @@ import com.wintercogs.beyonddimensions.api.storage.handler.IStackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import com.wintercogs.beyonddimensions.common.menu.BDBaseMenu;
+import org.jetbrains.annotations.NotNull;
 
 
 public class DisorderedStackTypedSlot extends AbstractStackTypedSlot
@@ -32,11 +35,11 @@ public class DisorderedStackTypedSlot extends AbstractStackTypedSlot
     }
 
     @Override
-    public KeyAmount safeInsert(IStackKey<?> stack, long amount, boolean simulate)
+    public KeyAmount safeInsert(IStackKey<?> stack, long amount, @NotNull TxContext tx)
     {
         if (stack != null)
         {
-            return storage.insert(stack, amount, simulate);
+            return storage.insert(stack, amount, tx);
         }
         return new KeyAmount(ItemStackKey.EMPTY, 0);
 
@@ -47,7 +50,7 @@ public class DisorderedStackTypedSlot extends AbstractStackTypedSlot
     {
         if (stack != null)
         {
-            return storage.extract(stack, amount, false, false);
+            return Tx.commit(tx -> storage.extract(stack, amount, false, tx));
         }
         return new KeyAmount(ItemStackKey.EMPTY, 0);
     }

@@ -8,6 +8,7 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.rule.UnifiedStorageRules
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.util.InventoryHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -136,7 +137,9 @@ public class MatterCompressionBall extends Item
 
                 if (networkStorage != null && remainingAmount > 0L)
                 {
-                    KeyAmount remaining = networkStorage.insert(remainingKey, remainingAmount, false);
+                    IStackKey<?> keyToInsert = remainingKey;
+                    long amountToInsert = remainingAmount;
+                    KeyAmount remaining = Tx.commit(tx -> networkStorage.insert(keyToInsert, amountToInsert, tx));
                     remainingKey = remaining.key();
                     remainingAmount = remaining.amount();
                 }

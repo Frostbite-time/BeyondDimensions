@@ -5,6 +5,8 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.handler.IStackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
 import com.wintercogs.beyonddimensions.common.init.BDTags;
@@ -92,17 +94,17 @@ public class XpExchangeItem extends NetedItem
         long requestedXp = Math.min((long) maxXp, available.amount() / conversionRate);
         if (requestedXp <= 0)
             return 0;
-        KeyAmount offer = extract(storage, key, slot, requestedXp * conversionRate, true);
+        KeyAmount offer = Tx.simulate(tx -> extract(storage, key, slot, requestedXp * conversionRate, tx));
         long gainedXp = Math.min(requestedXp, offer.amount() / conversionRate);
         if (gainedXp <= 0)
             return 0;
-        KeyAmount extracted = extract(storage, key, slot, gainedXp * conversionRate, false);
+        KeyAmount extracted = Tx.commit(tx -> extract(storage, key, slot, gainedXp * conversionRate, tx));
         return (int) Math.min(gainedXp, extracted.amount() / conversionRate);
     }
 
-    private static KeyAmount extract(IStackHandler storage, FluidStackKey key, int slot, long amount, boolean simulate)
+    private static KeyAmount extract(IStackHandler storage, FluidStackKey key, int slot, long amount, TxContext tx)
     {
-        return slot >= 0 ? storage.extract(slot, amount, simulate) : storage.extract(key, amount, simulate, false);
+        return slot >= 0 ? storage.extract(slot, amount, tx) : storage.extract(key, amount, false, tx);
     }
 
     @Override
@@ -148,11 +150,11 @@ public class XpExchangeItem extends NetedItem
             int toRemoveXp = BDMath.clampLongToInt(needRemoveXp);
 
             long toInsertUnits = (long) toRemoveXp * conversionRate;
-            KeyAmount remaining = storage.insert(
+            KeyAmount remaining = Tx.commit(tx -> storage.insert(
                     new FluidStackKey(new FluidStack(canonicalXp, 1)),
                     toInsertUnits,
-                    false
-            );
+                    tx
+            ));
 
             if (!remaining.isEmpty())
             {

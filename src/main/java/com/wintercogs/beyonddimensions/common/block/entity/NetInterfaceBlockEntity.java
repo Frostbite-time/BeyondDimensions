@@ -10,6 +10,7 @@ import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.api.util.CapCtx;
 import com.wintercogs.beyonddimensions.api.util.CommonHandler;
 import com.wintercogs.beyonddimensions.common.init.BDBlockEntities;
@@ -303,8 +304,12 @@ public class NetInterfaceBlockEntity extends BaseMachineBlockEntity implements M
                             {
                                 long remainging = stackHandlerWrapper.insert(slot, current.toStack(), false);
                                 long extract = current.amount() - remainging;
-                                stackHandler.extract(i, extract, false);
-                                current = new KeyAmount(current.key(), current.amount() - extract);
+                                if (extract > 0)
+                                {
+                                    int idx = i;
+                                    Tx.commitVoid(tx -> stackHandler.extract(idx, extract, tx));
+                                    current = new KeyAmount(current.key(), current.amount() - extract);
+                                }
                                 if (current.isEmpty())
                                     break;
                             }

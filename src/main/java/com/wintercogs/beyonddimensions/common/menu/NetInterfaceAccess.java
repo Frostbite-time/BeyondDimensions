@@ -7,6 +7,8 @@ import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
+import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
 import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
 import com.wintercogs.beyonddimensions.common.machine.MachineSides;
@@ -108,47 +110,55 @@ public interface NetInterfaceAccess extends Machine
         Predicate<IStackKey<?>> admits = ServerConfigRuntime.hasInterfaceInputTypeRestrictions()
                 ? key -> !ServerConfigRuntime.isInterfaceInputTypeBlocked(key.getTypeId())
                 : null;
-        boolean changed = false;
-        for (int i = 0; i < slotCount; i++)
-        {
-            KeyAmount flag = fakeStackHandler.getStackBySlot(i);
-            if (!flag.isEmpty() && flag.key().isSameTypeSameComponents(stackHandler.getStackBySlot(i).key()))
-                continue;
-            KeyAmount stack = stackHandler.getStackBySlot(i);
-            if (stack.isEmpty())
-                continue;
-            // 余量总是格子里的资源：先放进网络，再从格子里扣掉放进去的数量
-            long accepted = stack.amount() - net.getUnifiedStorage().insert(stack.key(), stack.amount(), false, admits).amount();
-            if (accepted > 0)
+        return Tx.commit(tx -> {
+            boolean changed = false;
+            for (int i = 0; i < slotCount; i++)
             {
-                stackHandler.extract(i, accepted, false);
-                changed = true;
+                KeyAmount flag = fakeStackHandler.getStackBySlot(i);
+                if (!flag.isEmpty() && flag.key().isSameTypeSameComponents(stackHandler.getStackBySlot(i).key()))
+                    continue;
+                KeyAmount stack = stackHandler.getStackBySlot(i);
+                if (stack.isEmpty())
+                    continue;
+                // 余量总是格子里的资源：在同一事务里先放进网络，再从格子里扣掉放进去的数量
+                long accepted = stack.amount() - net.getUnifiedStorage().insert(stack.key(), stack.amount(), admits, tx).amount();
+                if (accepted > 0)
+                {
+                    stackHandler.extract(i, accepted, tx);
+                    changed = true;
+                }
             }
-        }
-        return changed;
+            return changed;
+        });
     }
 
     static boolean transferFromNet(DimensionsNet net, StackHandler stackHandler, StackHandler fakeStackHandler, int slotCount, FuzzyMode fuzzyMode)
     {
         if (net == null) return false;
-        boolean changed = false;
-        for (int i = 0; i < slotCount; i++)
-        {
-            KeyAmount flag = fakeStackHandler.getStackBySlot(i);
-            if (flag.isEmpty()) continue;
-            KeyAmount current = stackHandler.getStackBySlot(i);
-            if (!current.isEmpty() && !current.key().isSameTypeSameComponents(flag.key()))
-                continue;
-            long currentAmount = current.isEmpty() ? 0 : current.amount();
-            long missing = flag.key().getVanillaMaxStackSize() - currentAmount;
-            if (missing <= 0) continue;
-            int slot = i;
-            // 格子里已有资源时只补同一种，空格子才按模糊匹配挑变体
-            KeyAmount moved = net.getUnifiedStorage().extractInto(flag.key(), missing, current.isEmpty() && fuzzyMode == FuzzyMode.ENABLE,
-                    offer -> offer.amount() - stackHandler.insert(slot, offer.key(), offer.amount(), true).amount(),
-                    taken -> stackHandler.insert(slot, taken.key(), taken.amount(), false).amount());
-            changed |= !moved.isEmpty();
-        }
-        return changed;
+        return Tx.commit(tx -> {
+            boolean changed = false;
+            for (int i = 0; i < slotCount; i++)
+            {
+                KeyAmount flag = fakeStackHandler.getStackBySlot(i);
+                if (flag.isEmpty()) continue;
+                KeyAmount current = stackHandler.getStackBySlot(i);
+                if (!current.isEmpty() && !current.key().isSameTypeSameComponents(flag.key()))
+                    continue;
+                long currentAmount = current.isEmpty() ? 0 : current.amount();
+                long missing = flag.key().getVanillaMaxStackSize() - currentAmount;
+                if (missing <= 0) continue;
+                // 格子里已有资源时只补同一种，空格子才按模糊匹配挑变体
+                KeyAmount moved = ResourceTransfer.moveToSlot(
+                        net.getUnifiedStorage(),
+                        stackHandler,
+                        i,
+                        flag.key(),
+                        missing,
+                        current.isEmpty() && fuzzyMode == FuzzyMode.ENABLE,
+                        tx);
+                changed |= !moved.isEmpty();
+            }
+            return changed;
+        });
     }
 }

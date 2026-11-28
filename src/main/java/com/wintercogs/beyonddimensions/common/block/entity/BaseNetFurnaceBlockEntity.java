@@ -8,7 +8,9 @@ import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.api.util.CombinedItemHandlerWrapper;
+import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import com.wintercogs.beyonddimensions.common.block.BaseNetFurnaceBlock;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
@@ -448,9 +450,8 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                     if (!(filterStack.key() instanceof ItemStackKey filterItem) || filterItem.isEmpty()) continue;
 
                     int slot = inputSlot;
-                    storage.extractInto(filterItem, filterItem.getVanillaMaxStackSize(), false,
-                            offer -> offer.amount() - inputStorageSlots.insert(slot, offer.key(), offer.amount(), true).amount(),
-                            taken -> inputStorageSlots.insert(slot, taken.key(), taken.amount(), false).amount());
+                    Tx.commitVoid(tx -> ResourceTransfer.moveToSlot(
+                            storage, inputStorageSlots, slot, filterItem, filterItem.getVanillaMaxStackSize(), false, tx));
                 }
             }
             // 2.如果开启了自动整理，则每tick进行一次快速整理
@@ -522,12 +523,16 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                         long deficit = (base + (deficitPtr < extra ? 1 : 0)) - amounts[to];
                         long move = Math.min(surplus, deficit);
 
-                        KeyAmount moved = inputStorageSlots.extract(from, move, false);
-                        KeyAmount leftover = inputStorageSlots.insert(to, moved.key(), moved.amount(), false);
-                        if (!leftover.isEmpty())
+                        boolean movedOk;
+                        try (Tx tx = Tx.openOrNested())
                         {
-                            // 插入失败时回滚本次移动，避免吞物品。
-                            inputStorageSlots.insert(from, leftover.key(), leftover.amount(), false);
+                            KeyAmount moved = inputStorageSlots.extract(from, move, tx);
+                            KeyAmount leftover = inputStorageSlots.insert(to, moved.key(), moved.amount(), tx);
+                            movedOk = leftover.isEmpty();
+                            if (movedOk) tx.commit();
+                        }
+                        if (!movedOk)
+                        {
                             break;
                         }
 
@@ -547,9 +552,8 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                     if (!fuelStorageSlots.getStackBySlot(fuelSlot).isEmpty()) break; // 如果已经插入过则直接跳过
 
                     int slot = fuelSlot;
-                    storage.extractInto(filterStack.key(), filterStack.key().getVanillaMaxStackSize(), false,
-                            offer -> offer.amount() - fuelStorageSlots.insert(slot, offer.key(), offer.amount(), true).amount(),
-                            taken -> fuelStorageSlots.insert(slot, taken.key(), taken.amount(), false).amount());
+                    Tx.commitVoid(tx -> ResourceTransfer.moveToSlot(
+                            storage, fuelStorageSlots, slot, filterStack.key(), filterStack.key().getVanillaMaxStackSize(), false, tx));
                 }
             }
         }
@@ -570,7 +574,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                     int burnTime = (int) Math.min(fuelStack.amount(), 20000);
                     if (burnTime <= 0) continue;
 
-                    fuelStorageSlots.extract(fuelKey, burnTime, false, false);
+                    Tx.commitVoid(tx -> fuelStorageSlots.extract(fuelKey, burnTime, false, tx));
                     litTime.set(litSlot, burnTime);
                     litDuration.set(litSlot, burnTime);
                 }
@@ -581,7 +585,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                     int burnTime = burnNum * 20;
                     if (burnTime <= 0) continue;
 
-                    fuelStorageSlots.extract(fuelFluid, burnNum, false, false);
+                    Tx.commitVoid(tx -> fuelStorageSlots.extract(fuelFluid, burnNum, false, tx));
                     litTime.set(litSlot, burnTime);
                     litDuration.set(litSlot, burnTime);
                 }
@@ -593,25 +597,31 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                     ItemStack returnItem = fuelItem.getReadOnlyStack().getCraftingRemainingItem();
                     if (returnItem.isEmpty())
                     {
-                        fuelStorageSlots.extract(fuelItem, 1, false, false);
+                        Tx.commitVoid(tx -> fuelStorageSlots.extract(fuelItem, 1, false, tx));
                         litTime.set(litSlot, burnTime);
                         litDuration.set(litSlot, burnTime);
                         continue;
                     }
 
-                    // 先尝试插入returnItem，如果能插入再消耗
+                    // 同一事务内放入返回物并消耗燃料，放不下则自动回滚
                     IStackKey<?> returnKey = new ItemStackKey(returnItem);
                     int returnCount = returnItem.getCount();
-                    if (!fuelReturnSlots.insert(returnKey, returnCount, true).isEmpty())
+                    boolean consumed;
+                    try (Tx tx = Tx.openOrNested())
                     {
-                        // 无法补充燃料，则将双时间设为0
+                        consumed = fuelReturnSlots.insert(returnKey, returnCount, tx).isEmpty();
+                        if (consumed)
+                        {
+                            fuelStorageSlots.extract(fuelItem, 1, false, tx);
+                            tx.commit();
+                        }
+                    }
+                    if (!consumed)
+                    {
                         litTime.set(litSlot, 0);
                         litDuration.set(litSlot, 0);
                         continue;
                     }
-
-                    fuelReturnSlots.insert(returnKey, returnCount, false);
-                    fuelStorageSlots.extract(fuelItem, 1, false, false);
                     litTime.set(litSlot, burnTime);
                     litDuration.set(litSlot, burnTime);
                 }
@@ -661,11 +671,19 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             ItemStackKey resultKey = new ItemStackKey(resultItem);
             int resultCount = resultItem.getCount();
 
-            // 如果能完全输出，则输出，并重设熔炼时间
-            if (!outputStorageSlots.insert(inputSlot, resultKey, resultCount, true).isEmpty()) continue;
+            // 在同一事务内尝试输出并扣除原料，放不下则自动回滚
+            boolean smelted;
+            try (Tx tx = Tx.openOrNested())
+            {
+                smelted = outputStorageSlots.insert(inputSlot, resultKey, resultCount, tx).isEmpty();
+                if (smelted)
+                {
+                    inputStorageSlots.extract(inputSlot, 1, tx);
+                    tx.commit();
+                }
+            }
+            if (!smelted) continue;
 
-            outputStorageSlots.insert(inputSlot, resultKey, resultCount, false);
-            inputStorageSlots.extract(inputSlot, 1, false);
             storedExperience = Math.clamp(recipeHolder.value().getExperience() + storedExperience, 0.0D, Integer.MAX_VALUE);
             cookTime.set(inputSlot, 0);
             cookTimeTotal.set(inputSlot, totalCookTime);
@@ -712,18 +730,23 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             {
                 for (int otherSlot = 0; otherSlot < otherStorage.getSlots(); otherSlot++)
                 {
-                    KeyAmount extracted = outputStorageSlots.extract(outputSlot, outputStack.key().getVanillaMaxStackSize(), false);
-                    if (extracted.key() instanceof ItemStackKey extractedItemKey)
+                    try (Tx tx = Tx.openOrNested())
                     {
-                        int remaining = otherStorage.insertItem(otherSlot, extractedItemKey.copyStackWithCount(extracted.amount()), false).getCount();
-                        if (remaining > 0)
+                        KeyAmount extracted = outputStorageSlots.extract(outputSlot, outputStack.key().getVanillaMaxStackSize(), tx);
+                        if (extracted.isEmpty()) break;
+                        if (extracted.key() instanceof ItemStackKey extractedItemKey)
                         {
-                            outputStorageSlots.insert(outputSlot, extracted.key(), remaining, false);
+                            int remaining = otherStorage.insertItem(otherSlot, extractedItemKey.copyStackWithCount(extracted.amount()), false).getCount();
+                            if (remaining == extracted.amount())
+                            {
+                                continue; // 未收下：不 commit 自动回滚
+                            }
+                            if (remaining > 0)
+                            {
+                                outputStorageSlots.insert(outputSlot, extracted.key(), remaining, tx);
+                            }
+                            tx.commit();
                         }
-                    }
-                    else
-                    {
-                        outputStorageSlots.insert(outputSlot, extracted.key(), extracted.amount(), false);
                     }
                 }
             }
@@ -731,14 +754,16 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             // 转移至网络
             if (storage != null)
             {
-                KeyAmount extracted = outputStorageSlots.extract(outputSlot, outputStack.amount(), false);
-                if (extracted.isEmpty()) continue;
-
-                KeyAmount remaining = storage.insert(outputSlot, extracted.key(), extracted.amount(), false);
-                if (!remaining.isEmpty())
-                {
-                    outputStorageSlots.insert(outputSlot, remaining.key(), remaining.amount(), false);
-                }
+                int slot = outputSlot;
+                Tx.commitVoid(tx -> {
+                    KeyAmount cur = outputStorageSlots.getStackBySlot(slot);
+                    if (cur.isEmpty()) return;
+                    long accepted = storage.insertAmount(cur.key(), cur.amount(), tx);
+                    if (accepted > 0)
+                    {
+                        outputStorageSlots.extract(slot, accepted, tx);
+                    }
+                });
             }
         }
 
@@ -753,18 +778,23 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             {
                 for (int otherSlot = 0; otherSlot < otherStorage.getSlots(); otherSlot++)
                 {
-                    KeyAmount extracted = fuelReturnSlots.extract(returnSlot, returnStack.key().getVanillaMaxStackSize(), false);
-                    if (extracted.key() instanceof ItemStackKey extractedItemKey)
+                    try (Tx tx = Tx.openOrNested())
                     {
-                        int remaining = otherStorage.insertItem(otherSlot, extractedItemKey.copyStackWithCount(extracted.amount()), false).getCount();
-                        if (remaining > 0)
+                        KeyAmount extracted = fuelReturnSlots.extract(returnSlot, returnStack.key().getVanillaMaxStackSize(), tx);
+                        if (extracted.isEmpty()) break;
+                        if (extracted.key() instanceof ItemStackKey extractedItemKey)
                         {
-                            fuelReturnSlots.insert(returnSlot, extracted.key(), remaining, false);
+                            int remaining = otherStorage.insertItem(otherSlot, extractedItemKey.copyStackWithCount(extracted.amount()), false).getCount();
+                            if (remaining == extracted.amount())
+                            {
+                                continue;
+                            }
+                            if (remaining > 0)
+                            {
+                                fuelReturnSlots.insert(returnSlot, extracted.key(), remaining, tx);
+                            }
+                            tx.commit();
                         }
-                    }
-                    else
-                    {
-                        fuelReturnSlots.insert(returnSlot, extracted.key(), extracted.amount(), false);
                     }
                 }
             }
@@ -772,14 +802,16 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             // 转移至网络
             if (storage != null)
             {
-                KeyAmount extracted = fuelReturnSlots.extract(returnSlot, returnStack.amount(), false);
-                if (extracted.isEmpty()) continue;
-
-                KeyAmount remaining = storage.insert(returnSlot, extracted.key(), extracted.amount(), false);
-                if (!remaining.isEmpty())
-                {
-                    fuelReturnSlots.insert(returnSlot, remaining.key(), remaining.amount(), false);
-                }
+                int slot = returnSlot;
+                Tx.commitVoid(tx -> {
+                    KeyAmount cur = fuelReturnSlots.getStackBySlot(slot);
+                    if (cur.isEmpty()) return;
+                    long accepted = storage.insertAmount(cur.key(), cur.amount(), tx);
+                    if (accepted > 0)
+                    {
+                        fuelReturnSlots.extract(slot, accepted, tx);
+                    }
+                });
             }
         }
 
@@ -792,14 +824,16 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             if (!(fuelStack.key() instanceof EnergyStackKey || fuelStack.key() instanceof FluidStackKey)) continue;
             if (storage == null || fuelFilterSlots.hasStack(fuelStack.key())) continue;
 
-            KeyAmount extracted = fuelStorageSlots.extract(fuelSlot, fuelStack.amount(), false);
-            if (extracted.isEmpty()) continue;
-
-            KeyAmount remaining = storage.insert(fuelSlot, extracted.key(), extracted.amount(), false);
-            if (!remaining.isEmpty())
-            {
-                fuelStorageSlots.insert(fuelSlot, remaining.key(), remaining.amount(), false);
-            }
+            int slot = fuelSlot;
+            Tx.commitVoid(tx -> {
+                KeyAmount cur = fuelStorageSlots.getStackBySlot(slot);
+                if (cur.isEmpty()) return;
+                long accepted = storage.insertAmount(cur.key(), cur.amount(), tx);
+                if (accepted > 0)
+                {
+                    fuelStorageSlots.extract(slot, accepted, tx);
+                }
+            });
         }
 
         // 自动收入开启时，将配方经验按经验交换棒的规则转换成经验流体。
@@ -824,7 +858,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
         if (fluidAmount <= 0L) return;
 
         FluidStackKey xpFluidKey = new FluidStackKey(new FluidStack(BDFluids.XP_FLUID.source(), 1));
-        KeyAmount remaining = storage.insert(xpFluidKey, fluidAmount, false);
+        KeyAmount remaining = Tx.commit(tx -> storage.insert(xpFluidKey, fluidAmount, tx));
         long insertedFluid = Math.max(0L, fluidAmount - Math.max(0L, remaining.amount()));
         if (insertedFluid <= 0L) return;
 

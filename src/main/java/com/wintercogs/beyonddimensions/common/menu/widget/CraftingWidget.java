@@ -9,6 +9,7 @@ import com.wintercogs.beyonddimensions.api.storage.handler.IStackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDItems;
 import com.wintercogs.beyonddimensions.common.item.MatterCompressionBall;
@@ -270,7 +271,7 @@ public class CraftingWidget extends MenuWidget implements BatchCraftWidget, Reci
     {
         if (toStorageFirst)
         {
-            stack.setCount((int) storage.insert(new ItemStackKey(stack), stack.getCount(), false).amount());
+            stack.setCount((int) Tx.commit(tx -> storage.insert(new ItemStackKey(stack), stack.getCount(), tx)).amount());
             if (!stack.isEmpty())
                 InventoryHelper.transferToPlayerInventory(player, stack);
         }
@@ -279,7 +280,7 @@ public class CraftingWidget extends MenuWidget implements BatchCraftWidget, Reci
             InventoryHelper.transferToPlayerInventory(player, stack);
             if (!stack.isEmpty())
             {
-                long remaining = storage.insert(new ItemStackKey(stack), stack.getCount(), false).amount();
+                long remaining = Tx.commit(tx -> storage.insert(new ItemStackKey(stack), stack.getCount(), tx)).amount();
                 stack.setCount((int) remaining);
             }
         }
@@ -415,7 +416,7 @@ public class CraftingWidget extends MenuWidget implements BatchCraftWidget, Reci
             }
             else
             {
-                KeyAmount extracted = storage.extract(key, needL, false, false);
+                KeyAmount extracted = Tx.commit(tx -> storage.extract(key, needL, false, tx));
                 if (!extracted.isEmpty())
                 {
                     packedContents.add(extracted);
@@ -452,7 +453,7 @@ public class CraftingWidget extends MenuWidget implements BatchCraftWidget, Reci
     // 从存储取出物品，返回还差多少
     static int extractFromStorage(IStackHandler storage, IStackKey<?> type, int amount)
     {
-        KeyAmount extraction = storage.extract(type, amount, false, false);
+        KeyAmount extraction = Tx.commit(tx -> storage.extract(type, amount, false, tx));
         return extraction.amount() > 0 ? amount - (int) extraction.amount() : amount;
     }
 }

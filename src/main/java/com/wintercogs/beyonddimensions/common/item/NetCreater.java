@@ -3,6 +3,7 @@ package com.wintercogs.beyonddimensions.common.item;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.client.init.BDShortKeys;
 import com.wintercogs.beyonddimensions.common.init.BDItems;
 import net.minecraft.ChatFormatting;
@@ -79,7 +80,7 @@ public class NetCreater extends Item
             if (newNet != null)
             {
                 ItemStack timeCrystal = new ItemStack(BDItems.SHATTERED_SPACE_TIME_CRYSTALLIZATION.get());
-                newNet.getUnifiedStorage().insert(new ItemStackKey(timeCrystal), 64, false);
+                Tx.commitVoid(tx -> newNet.getUnifiedStorage().insert(new ItemStackKey(timeCrystal), 64, tx));
             }
         }
 

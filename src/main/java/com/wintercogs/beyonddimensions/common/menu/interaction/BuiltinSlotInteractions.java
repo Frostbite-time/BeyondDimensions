@@ -14,6 +14,8 @@ import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.StackKeyRegistry;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
 import com.wintercogs.beyonddimensions.common.init.BDTags;
 import com.wintercogs.beyonddimensions.common.item.XpExchangeItem;
@@ -203,7 +205,8 @@ public final class BuiltinSlotInteractions
         int rate = XpExchangeItem.getConversionRate();
         double level = XpUtil.levelAsDouble(c.player());
         int xp = BDMath.clampLongToInt(XpUtil.xpBetweenLevels(Math.max(level - levels, 0), level));
-        KeyAmount remaining = c.insert(fluid, (long) xp * rate, false);
+        long fluidAmount = (long) xp * rate;
+        KeyAmount remaining = Tx.commit(tx -> c.insert(fluid, fluidAmount, tx));
         if (!remaining.isEmpty())
             xp -= BDMath.clampLongToInt(remaining.amount() / rate);
         c.player().giveExperiencePoints(-xp);
@@ -333,10 +336,11 @@ public final class BuiltinSlotInteractions
                 long amount = roundLimit(all ? Long.MAX_VALUE : Math.min(contents.amount(), contents.key().getVanillaMaxStackSize()));
                 int slot = index;
                 KeyAmount moved = ResourceTransfer.move(contents.key(), amount,
-                        (key, n, simulate) -> new KeyAmount(key, handler.extract(slot, n, simulate)),
-                        (key, n, simulate) -> new KeyAmount(key, n - handler.insert(slot, key.copyStackWithCount(n), simulate)),
-                        offer -> offer.amount() - c.insert(offer.key(), offer.amount(), true).amount(),
-                        taken -> c.insert(taken.key(), taken.amount(), false).amount());
+                        (key, n, tx) -> new KeyAmount(key, handler.extract(slot, n, true)),
+                        (key, n, tx) -> new KeyAmount(key, handler.extract(slot, n, false)),
+                        (key, n, tx) -> new KeyAmount(key, n - handler.insert(slot, key.copyStackWithCount(n), false)),
+                        offer -> offer.amount() - Tx.simulate(tx -> c.insert(offer.key(), offer.amount(), tx)).amount(),
+                        taken -> Tx.commit(tx -> c.insert(taken.key(), taken.amount(), tx)).amount());
                 if (!moved.isEmpty())
                     return new Round(moved.amount(), handler.getContainer().orElse(single));
             }
@@ -357,7 +361,7 @@ public final class BuiltinSlotInteractions
         ItemStackKey key = (ItemStackKey) c.clicked().key();
         int stack = BDMath.clampLongToInt(Math.min(c.clicked().amount(), key.getVanillaMaxStackSize()));
         int amount = c.requested() > 0 ? (int) Math.min(c.requested(), stack) : c.isLeft() ? stack : (stack + 1) / 2;
-        KeyAmount taken = c.extract(key, amount, false);
+        KeyAmount taken = Tx.commit(tx -> c.extract(key, amount, tx));
         if (!taken.isEmpty() && taken.toStack() instanceof ItemStack item)
             c.setCarried(item);
         return true;
@@ -368,7 +372,7 @@ public final class BuiltinSlotInteractions
     {
         ItemStack carried = c.carried();
         int count = c.isLeft() ? carried.getCount() : 1;
-        int inserted = count - (int) c.insert(new ItemStackKey(carried), count, false).amount();
+        int inserted = count - (int) Tx.commit(tx -> c.insert(new ItemStackKey(carried), count, tx)).amount();
         c.setCarried(carried.getCount() - inserted <= 0 ? ItemStack.EMPTY : carried.copyWithCount(carried.getCount() - inserted));
         return true;
     }
@@ -380,15 +384,15 @@ public final class BuiltinSlotInteractions
         KeyAmount inSlot = c.clicked();
         if (carried.getCount() > c.typedSlot().getSlotCap() || inSlot.amount() > inSlot.key().getVanillaMaxStackSize())
             return true;
-        KeyAmount taken = c.extract(inSlot.key(), inSlot.amount(), false);
-        if (c.insert(new ItemStackKey(carried), carried.getCount(), true).isEmpty() && taken.key() instanceof ItemStackKey item)
+        try (Tx tx = Tx.openOrNested())
         {
-            c.insert(new ItemStackKey(carried), carried.getCount(), false);
-            c.setCarried(item.copyStackWithCount(taken.amount()));
-        }
-        else
-        {
-            c.insert(taken.key(), taken.amount(), false);
+            KeyAmount taken = c.extract(inSlot.key(), inSlot.amount(), tx);
+            if (taken.key() instanceof ItemStackKey item
+                    && c.insert(new ItemStackKey(carried), carried.getCount(), tx).isEmpty())
+            {
+                tx.commit();
+                c.setCarried(item.copyStackWithCount(taken.amount()));
+            }
         }
         return true;
     }
@@ -416,8 +420,8 @@ public final class BuiltinSlotInteractions
             if (target instanceof AbstractStackTypedSlot typed)
             {
                 moved = extractInto(c, moving.key(), moving.amount(),
-                        offer -> offer.amount() - typed.safeInsert(offer.key(), offer.amount(), true).amount(),
-                        taken -> typed.safeInsert(taken.key(), taken.amount(), false).amount());
+                        offer -> offer.amount() - Tx.simulate(tx -> typed.safeInsert(offer.key(), offer.amount(), tx)).amount(),
+                        taken -> Tx.commit(tx -> typed.safeInsert(taken.key(), taken.amount(), tx)).amount());
             }
             else if (moving.key() instanceof ItemStackKey)
             {
@@ -443,7 +447,7 @@ public final class BuiltinSlotInteractions
     // 从被点击的资源槽取出放进别处：先模拟能给多少、对方能收多少，再只取出收得下的数量
     private static KeyAmount extractInto(SlotClick c, IStackKey<?> key, long amount, ToLongFunction<KeyAmount> accepts, ToLongFunction<KeyAmount> place)
     {
-        return ResourceTransfer.move(key, amount, c::extract, c::insert, accepts, place);
+        return ResourceTransfer.move(key, amount, c::extract, c::extract, c::insert, accepts, place);
     }
 
     // 原版槽位没有模拟插入：先看槽位是否允许，再用容器的物品处理器模拟，返回能收下的数量
@@ -454,17 +458,20 @@ public final class BuiltinSlotInteractions
         return stack.getCount() - new InvWrapper(slot.container).insertItem(slot.getContainerSlot(), stack, true).getCount();
     }
 
-    // 从存储取一个空桶和一桶流体，装好放进目标槽位；先模拟三者都成立再动手。返回是否装成了
+    // 从存储取一个空桶和一桶流体，装好放进目标槽位；流体、空桶与目标槽均满足时才提交
     private static boolean fillBucketInto(SlotClick c, FluidStackKey fluid, Slot target)
     {
         ItemStackKey bucket = new ItemStackKey(new ItemStack(Items.BUCKET));
         ItemStack filled = new ItemStack(fluid.getSource().getBucket());
-        if (c.extract(fluid, 1000, true).amount() < 1000
-                || c.storage().extract(bucket, 1, true, false).isEmpty()
-                || accepts(target, filled) < 1)
+        if (accepts(target, filled) < 1)
             return false;
-        c.extract(fluid, 1000, false);
-        c.storage().extract(bucket, 1, false, false);
+        try (Tx tx = Tx.openOrNested())
+        {
+            if (c.extract(fluid, 1000, tx).amount() < 1000
+                    || c.storage().extract(bucket, 1, false, tx).isEmpty())
+                return false;
+            tx.commit();
+        }
         target.safeInsert(filled);
         return true;
     }
@@ -511,7 +518,11 @@ public final class BuiltinSlotInteractions
             if (target instanceof AbstractStackTypedSlot typed)
             {
                 if (typed.isOrdered() || storages.add(typed.getStorage()))
-                    remaining.setCount((int) typed.safeInsert(new ItemStackKey(remaining), remaining.getCount(), simulate).amount());
+                {
+                    ItemStackKey key = new ItemStackKey(remaining);
+                    int count = remaining.getCount();
+                    remaining.setCount((int) Tx.run(simulate, tx -> typed.safeInsert(key, count, tx)).amount());
+                }
             }
             else if (simulate)
                 remaining.shrink((int) accepts(target, remaining));

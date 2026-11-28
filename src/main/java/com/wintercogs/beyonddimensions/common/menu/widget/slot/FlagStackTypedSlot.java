@@ -5,7 +5,10 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import com.wintercogs.beyonddimensions.common.menu.BDBaseMenu;
+import org.jetbrains.annotations.NotNull;
 
 
 // 用于标记性槽位的AbstractStackTypedSlot实现
@@ -37,15 +40,15 @@ public class FlagStackTypedSlot extends AbstractStackTypedSlot
     {
         if (key == null || (!key.isEmpty() && amount > 0 && !storage.isStackValid(theSlot, key)))
             return;
-        storage.setStackDirectly(theSlot, key, amount);
+        Tx.commitVoid(tx -> storage.setStackDirectly(theSlot, key, amount, tx));
     }
 
     @Override
-    public KeyAmount safeInsert(IStackKey<?> key, long amount, boolean simulate)
+    public KeyAmount safeInsert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        if (key != null && !simulate)
+        if (key != null && (key.isEmpty() || amount <= 0 || storage.isStackValid(theSlot, key)))
         {
-            setStackDirectly(key, amount);
+            storage.setStackDirectly(theSlot, key, amount, tx);
         }
         return new KeyAmount(EmptyStackKey.INSTANCE, amount);
     }

@@ -190,34 +190,39 @@ public class ClientNetStorage extends AbstractUnorderedStackHandler implements A
         }
         else
         {
-            Iterator<IStackKey<?>> it = pendingCache.iterator();
-            while (it.hasNext())
-            {
-                IStackKey<?> key = it.next();
-                if (key.isEmpty())
+            boolean[] flags = new boolean[2]; // [0]=amountsChanged, [1]=membershipChanged
+            com.wintercogs.beyonddimensions.api.storage.tx.Tx.commitVoid(tx -> {
+                Iterator<IStackKey<?>> it = pendingCache.iterator();
+                while (it.hasNext())
                 {
+                    IStackKey<?> key = it.next();
+                    if (key.isEmpty())
+                    {
+                        it.remove();
+                        continue;
+                    }
+
+                    long newAmount = sourceStorage.getStackByKey(key).amount();
+                    long oldAmount = this.getStackByKey(key).amount();
+                    if (this.hasStack(key))
+                    {
+                        // 视图内已经有这个键，则说明其符合过滤器，直接设置数量
+                        flags[0] |= oldAmount != newAmount;
+                        this.setAmountByKey(key, newAmount, tx);
+                    }
+                    else if (!onlyAmountUpdate && matchFilter(key))
+                    {
+                        // 否则，我们要求符合过滤器，且不处于仅数量更新的情况下，才允许向视图内增加新键
+                        flags[0] |= oldAmount != newAmount;
+                        this.setAmountByKey(key, newAmount, tx);
+                    }
+                    flags[1] |= (oldAmount > 0) != (this.getStackByKey(key).amount() > 0);
+
                     it.remove();
-                    continue;
                 }
-
-                long newAmount = sourceStorage.getStackByKey(key).amount();
-                long oldAmount = this.getStackByKey(key).amount();
-                if (this.hasStack(key))
-                {
-                    // 视图内已经有这个键，则说明其符合过滤器，直接设置数量
-                    amountsChanged |= oldAmount != newAmount;
-                    this.setAmountByKey(key, newAmount);
-                }
-                else if (!onlyAmountUpdate && matchFilter(key))
-                {
-                    // 否则，我们要求符合过滤器，且不处于仅数量更新的情况下，才允许向视图内增加新键
-                    amountsChanged |= oldAmount != newAmount;
-                    this.setAmountByKey(key, newAmount);
-                }
-                membershipChanged |= (oldAmount > 0) != (this.getStackByKey(key).amount() > 0);
-
-                it.remove();
-            }
+            });
+            amountsChanged = flags[0];
+            membershipChanged = flags[1];
         }
 
         // 仅数量变化时，只有按数量排序才需要重排
@@ -237,23 +242,27 @@ public class ClientNetStorage extends AbstractUnorderedStackHandler implements A
         // 只更新视图内已有Key的数量，不同步新增key
         if (onlyAmountUpdate)
         {
-            for (IStackKey<?> key : this.storage.keySet())
-            {
-                // 如果存储没有对应key，内部返回0，这里符合我们的意图
-                long amount = sourceStorage.getStackByKey(key).amount();
-                this.setAmountByKey(key, amount);
-            }
+            com.wintercogs.beyonddimensions.api.storage.tx.Tx.commitVoid(tx -> {
+                for (IStackKey<?> key : this.snapshotKeys())
+                {
+                    // 如果存储没有对应key，内部返回0，这里符合我们的意图
+                    long amount = sourceStorage.getStackByKey(key).amount();
+                    this.setAmountByKey(key, amount, tx);
+                }
+            });
         }
         // 完全更新状态
         else
         {
-            this.clearStorage();
-            for (KeyAmount ka : this.sourceStorage.getStorage())
-            {
-                if (ka == null || !matchFilter(ka.key())) continue;
+            com.wintercogs.beyonddimensions.api.storage.tx.Tx.commitVoid(tx -> {
+                this.clearStorage(tx);
+                for (KeyAmount ka : this.sourceStorage.getStorage())
+                {
+                    if (ka == null || !matchFilter(ka.key())) continue;
 
-                this.setAmountByKey(ka.key(), ka.amount());
-            }
+                    this.setAmountByKey(ka.key(), ka.amount(), tx);
+                }
+            });
         }
     }
 
@@ -476,7 +485,7 @@ public class ClientNetStorage extends AbstractUnorderedStackHandler implements A
         cacheIndexes = null;
         searchHelper.clearDerivedCaches();
         creativeRankCache.clear();
-        clearStorage();
+        com.wintercogs.beyonddimensions.api.storage.tx.Tx.commitVoid(this::clearStorage);
     }
 
     private static void closeQuietly(AutoCloseable subscriber)
