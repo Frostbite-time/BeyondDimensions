@@ -92,6 +92,9 @@ final class StorageEventBus
         return () -> deltaListeners.remove(entry);
     }
 
+    /**
+     * 开启全量变更通知抑制作用域（可嵌套）：用于执行 {@code owner.onChange()} 脏标记等副作用，同时避免与增量通知重复触发 {@code anyListeners}。
+     */
     void beginSuppressAny()
     {
         suppressAnyDepth++;

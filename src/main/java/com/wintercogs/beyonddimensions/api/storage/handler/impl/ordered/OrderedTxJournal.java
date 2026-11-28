@@ -130,6 +130,7 @@ final class OrderedTxJournal implements TxParticipant
             undoKeys[i] = null;
             undoLoadedTags[i] = null;
 
+            // 仅数量变化时直接写回；发生 Key 变更时按 LIFO 逆序还原各桶原始位置
             if (prevKey == table.keys[slot])
             {
                 table.setAmount(slot, prevAmt);

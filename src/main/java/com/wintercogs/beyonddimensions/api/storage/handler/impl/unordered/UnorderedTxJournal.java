@@ -54,6 +54,7 @@ final class UnorderedTxJournal implements TxParticipant
 
     private final ArrayList<Entry> dirtyEntries = new ArrayList<>();
     private int currentTxEpoch = 1;
+    // 记录首次整表结构变更（如 clearStorage）时的 undo 位置；回滚越过该点即清除，否则根提交退化为全量 onChange()
     private int structuralChangeUndoIndex = -1;
 
     UnorderedTxJournal(AbstractUnorderedStackHandler owner, UnorderedStorageTable table, StorageEventBus events)
@@ -208,6 +209,7 @@ final class UnorderedTxJournal implements TxParticipant
             boolean amountChanged = nowAmount != entry.baseAmount;
             boolean presenceChanged = nowExisted != entry.baseExisted;
 
+            // 同一事务内先取尽（时间戳被清为 -1）再放回时，恢复事务前的时间戳基线
             if (nowExisted && entry.baseExisted)
             {
                 if (entry.creationTime < 0L) entry.creationTime = entry.baseCreationTime;
@@ -233,6 +235,7 @@ final class UnorderedTxJournal implements TxParticipant
             {
                 long diff = Math.abs(nowAmount - entry.baseAmount);
                 boolean inserted = nowAmount > entry.baseAmount;
+                // 抑制 anyListeners 但保留 owner.onChange() 覆写逻辑（如标记存档脏位），随后仅派发增量事件
                 events.beginSuppressAny();
                 try
                 {
@@ -289,6 +292,7 @@ final class UnorderedTxJournal implements TxParticipant
                 anyChange = true;
             }
 
+            // 同一事务内先取尽（时间戳被清为 -1）再放回时，恢复事务前的时间戳基线
             if (nowExisted && entry.baseExisted)
             {
                 if (entry.creationTime < 0L) entry.creationTime = entry.baseCreationTime;

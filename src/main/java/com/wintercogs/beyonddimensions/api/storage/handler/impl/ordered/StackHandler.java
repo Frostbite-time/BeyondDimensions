@@ -55,6 +55,9 @@ public class StackHandler implements IStackHandler
             return pos.get(slot);
         }
 
+        /**
+         * 逆转 {@link #remove(int)} 的换尾操作，在 LIFO 回滚时恢复槽位在桶中的原序。
+         */
         void restoreAt(int slot, int p)
         {
             if (pos.containsKey(slot)) return;

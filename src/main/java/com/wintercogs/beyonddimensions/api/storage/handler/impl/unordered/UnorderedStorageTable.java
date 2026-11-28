@@ -20,6 +20,10 @@ import java.util.*;
  */
 final class UnorderedStorageTable
 {
+    /**
+     * 主表条目：{@code slotPos >= 0} 表示当前在二级索引中存活；
+     * 活跃事务内被移除的条目会暂留于主表作为墓碑（{@code slotPos == -1}），直至根提交或根回滚清理。
+     */
     static final class Entry
     {
         final IStackKey<?> key;
@@ -72,6 +76,10 @@ final class UnorderedStorageTable
         }
     }
 
+    /**
+     * 侵入式双向链表（复用 {@link Entry#fuzzyPrev}/{@link Entry#fuzzyNext}）：
+     * 支持 O(1) 摘链与按前驱节点精确插回，避免批量清空与回滚时退化为 O(V²)。
+     */
     private static final class FuzzyList
     {
         @Nullable Entry head;
@@ -254,6 +262,9 @@ final class UnorderedStorageTable
         }
     }
 
+    /**
+     * 回滚专用：配合 LIFO 逆序撤销，在 O(1) 内逆转槽位表与类型桶的换尾删除，并按原前驱节点插回模糊链表。
+     */
     void restoreToIndexes(Entry entry, int prevSlotPos, int prevBucketPos, @Nullable Entry prevFuzzyPrev)
     {
         if (entry.isIndexed()) return;

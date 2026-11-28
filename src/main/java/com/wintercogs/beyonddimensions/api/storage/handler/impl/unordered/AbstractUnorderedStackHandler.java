@@ -62,6 +62,9 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             bucketEntries.add(entry);
         }
 
+        /**
+         * 逆转 {@link #remove(Entry)} 的换尾操作，在 LIFO 回滚时将条目恢复回原位。
+         */
         void restoreAt(Entry entry, int pos)
         {
             if (entry.bucketPos >= 0) return;
@@ -371,6 +374,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             journal.recordFullMutation(tx, entry);
             table.removeFromIndexesAndClearMeta(entry);
         }
+        // 兜底清理残留的空类型桶与标签索引代次，主表墓碑留待根提交或回滚统一处理
         table.clearIndexesOnly();
     }
 

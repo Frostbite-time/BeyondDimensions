@@ -8,6 +8,10 @@ import java.util.Objects;
 
 /**
  * 基于线程本地平坦栈的默认 {@link Tx} 实现。
+ * <p>
+ * 事务句柄生命周期为四态：{@code OPEN -> COMMITTED / ABORTED -> RELEASED}。
+ * 同深度池化帧仅在 {@link #close()} 标记 {@code STATE_RELEASED} 后才允许复用，
+ * 避免已提交句柄在离开 {@code try-with-resources} 前与同深度新开事务共享实例。
  */
 final class LocalTx implements Tx
 {
@@ -291,6 +295,9 @@ final class LocalTx implements Tx
             enlistedSize++;
         }
 
+        /**
+         * 子事务提交后将其参与者切片并入父事务：父层已登记的参与者保留父层更早的保存点，仅保留子层新增的参与者。
+         */
         void mergeCommittedChild(LocalTx parent, LocalTx child)
         {
             int write = child.enlistedBase;
