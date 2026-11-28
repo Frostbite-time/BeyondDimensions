@@ -3,6 +3,7 @@ package com.wintercogs.beyonddimensions.api.storage.handler.impl;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
+import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -13,8 +14,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 另一个 {@link StackHandler} 的视图：读取原样转发，可以禁止放入或取出，用于按面限制方块的能力。
- * 它本身不存任何东西，StackHandler 的每个公开方法都要在这里转发，新增方法时同样
+ * 另一个 {@link StackHandler} 的视图：读取原样转发，可按需禁止放入或取出，用于按面限制方块能力。
+ * 本身不保存状态，所有写入与事务操作均委托给底层 {@code delegate}。
  */
 public class RestrictedStackHandler extends StackHandler
 {
@@ -30,7 +31,6 @@ public class RestrictedStackHandler extends StackHandler
         this.allowsOutput = allowsOutput;
     }
 
-    // 直接改写会绕过放入与取出的限制，只在两者都允许时转发
     private boolean unrestricted()
     {
         return allowsInput && allowsOutput;
@@ -74,10 +74,10 @@ public class RestrictedStackHandler extends StackHandler
     }
 
     @Override
-    public void clearStorage()
+    public void clearStorage(@NotNull TxContext tx)
     {
         if (unrestricted())
-            delegate.clearStorage();
+            delegate.clearStorage(tx);
     }
 
     @Override
@@ -99,41 +99,41 @@ public class RestrictedStackHandler extends StackHandler
     }
 
     @Override
-    public void setStackDirectly(int slot, IStackKey<?> key, long amount)
+    public void setStackDirectly(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         if (unrestricted())
-            delegate.setStackDirectly(slot, key, amount);
+            delegate.setStackDirectly(slot, key, amount, tx);
     }
 
     @Override
-    public void addStackDirectly(IStackKey<?> key, long amount)
+    public void addStackDirectly(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         if (unrestricted())
-            delegate.addStackDirectly(key, amount);
+            delegate.addStackDirectly(key, amount, tx);
     }
 
     @Override
-    public @NotNull KeyAmount insert(int slot, IStackKey<?> key, long amount, boolean simulate)
+    public @NotNull KeyAmount insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return allowsInput ? delegate.insert(slot, key, amount, simulate) : refused(key, amount);
+        return allowsInput ? delegate.insert(slot, key, amount, tx) : refused(key, amount);
     }
 
     @Override
-    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, boolean simulate)
+    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return allowsInput ? delegate.insert(key, amount, simulate) : refused(key, amount);
+        return allowsInput ? delegate.insert(key, amount, tx) : refused(key, amount);
     }
 
     @Override
-    public @NotNull KeyAmount extract(int slot, long count, boolean simulate)
+    public @NotNull KeyAmount extract(int slot, long count, @NotNull TxContext tx)
     {
-        return allowsOutput ? delegate.extract(slot, count, simulate) : new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+        return allowsOutput ? delegate.extract(slot, count, tx) : new KeyAmount(EmptyStackKey.INSTANCE, 0L);
     }
 
     @Override
-    public @NotNull KeyAmount extract(IStackKey<?> key, long amount, boolean simulate, boolean fuzzy)
+    public @NotNull KeyAmount extract(IStackKey<?> key, long amount, boolean fuzzy, @NotNull TxContext tx)
     {
-        return allowsOutput ? delegate.extract(key, amount, simulate, fuzzy) : new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+        return allowsOutput ? delegate.extract(key, amount, fuzzy, tx) : new KeyAmount(EmptyStackKey.INSTANCE, 0L);
     }
 
     @Override
