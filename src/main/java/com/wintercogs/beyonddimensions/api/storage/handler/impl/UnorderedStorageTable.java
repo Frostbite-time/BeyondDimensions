@@ -38,6 +38,8 @@ final class UnorderedStorageTable
         int txEpoch;
         boolean baseExisted;
         long baseAmount;
+        long baseCreationTime;
+        long baseLastModifiedTime;
 
         Entry(IStackKey<?> key)
         {
@@ -170,20 +172,71 @@ final class UnorderedStorageTable
         return keys;
     }
 
+    int getFuzzyPosition(Entry entry)
+    {
+        if (!entry.isIndexed()) return -1;
+        ObjectLinkedOpenHashSet<Entry> variants = fuzzyIndex.get(FuzzyGroup.of(entry.key));
+        if (variants == null || variants.size() <= 1) return 0;
+        int idx = 0;
+        for (Entry cur : variants)
+        {
+            if (cur == entry) return idx;
+            idx++;
+        }
+        return -1;
+    }
+
     void addToIndexes(Entry entry)
+    {
+        restoreToIndexes(entry, -1, -1, -1);
+    }
+
+    void restoreToIndexes(Entry entry, int prevSlotPos, int prevBucketPos, int prevFuzzyPos)
     {
         if (entry.isIndexed()) return;
         IStackKey<?> key = entry.key;
-        entry.slotPos = slotIndex.size();
-        slotIndex.add(entry);
-        bucketOf(key.getTypeId()).add(entry);
-        ObjectLinkedOpenHashSet<Entry> group = fuzzyIndex.get(FuzzyGroup.of(key));
+
+        int size = slotIndex.size();
+        if (prevSlotPos < 0 || prevSlotPos >= size)
+        {
+            entry.slotPos = size;
+            slotIndex.add(entry);
+        }
+        else
+        {
+            Entry displaced = slotIndex.get(prevSlotPos);
+            displaced.slotPos = size;
+            slotIndex.add(displaced);
+            entry.slotPos = prevSlotPos;
+            slotIndex.set(prevSlotPos, entry);
+        }
+
+        bucketOf(key.getTypeId()).restoreAt(entry, prevBucketPos);
+
+        FuzzyGroup groupKey = FuzzyGroup.of(key);
+        ObjectLinkedOpenHashSet<Entry> group = fuzzyIndex.get(groupKey);
         if (group == null)
         {
             group = new ObjectLinkedOpenHashSet<>();
-            fuzzyIndex.put(FuzzyGroup.of(key), group);
+            group.add(entry);
+            fuzzyIndex.put(groupKey, group);
         }
-        group.add(entry);
+        else if (prevFuzzyPos < 0 || prevFuzzyPos >= group.size())
+        {
+            group.add(entry);
+        }
+        else
+        {
+            ObjectLinkedOpenHashSet<Entry> rebuilt = new ObjectLinkedOpenHashSet<>(group.size() + 1);
+            int idx = 0;
+            for (Entry existing : group)
+            {
+                if (idx++ == prevFuzzyPos) rebuilt.add(entry);
+                rebuilt.add(existing);
+            }
+            fuzzyIndex.put(groupKey, rebuilt);
+        }
+
         if (tagIndexGeneration == globalTagGeneration)
         {
             key.getTags().forEach(tag -> tag2stackMap.put(tag, key));

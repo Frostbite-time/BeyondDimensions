@@ -47,6 +47,28 @@ public class StackHandler implements IStackHandler
             pos.put(slot, i);
         }
 
+        int positionOf(int slot)
+        {
+            return pos.get(slot);
+        }
+
+        void restoreAt(int slot, int p)
+        {
+            if (pos.containsKey(slot)) return;
+            int size = slots.size();
+            if (p < 0 || p >= size)
+            {
+                slots.add(slot);
+                pos.put(slot, size);
+                return;
+            }
+            int displaced = slots.getInt(p);
+            slots.add(displaced);
+            pos.put(displaced, size);
+            slots.set(p, slot);
+            pos.put(slot, p);
+        }
+
         void remove(int slot)
         {
             int p = pos.remove(slot);

@@ -62,6 +62,23 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             bucketEntries.add(entry);
         }
 
+        void restoreAt(Entry entry, int pos)
+        {
+            if (entry.bucketPos >= 0) return;
+            int size = bucketEntries.size();
+            if (pos < 0 || pos >= size)
+            {
+                entry.bucketPos = size;
+                bucketEntries.add(entry);
+                return;
+            }
+            Entry displaced = bucketEntries.get(pos);
+            displaced.bucketPos = size;
+            bucketEntries.add(displaced);
+            entry.bucketPos = pos;
+            bucketEntries.set(pos, entry);
+        }
+
         void remove(Entry entry)
         {
             int p = entry.bucketPos;
@@ -352,7 +369,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         {
             Entry entry = table.getBySlot(i);
             journal.recordFullMutation(tx, entry);
-            UnorderedStorageTable.clearEntryState(entry);
+            table.removeFromIndexesAndClearMeta(entry);
         }
         table.clearIndexesOnly();
     }

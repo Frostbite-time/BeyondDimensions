@@ -126,6 +126,52 @@ final class OrderedSlotTable
         replaceSlot(slot, EmptyStackKey.INSTANCE, 0L);
     }
 
+    int getTypeBucketPos(int slot)
+    {
+        IStackKey<?> k = keys[slot];
+        if (k == EmptyStackKey.INSTANCE) return -1;
+        SlotBucket tb = typeBuckets.get(k.getTypeId());
+        return tb == null ? -1 : tb.positionOf(slot);
+    }
+
+    int getKeyBucketPos(int slot)
+    {
+        SlotBucket kb = keyBuckets.get(keys[slot]);
+        return kb == null ? -1 : kb.positionOf(slot);
+    }
+
+    /**
+     * 回滚专用：按原始桶内位置恢复槽位，逆转删除时的 O(1) 换尾，保证各桶顺序与操作前完全一致。
+     */
+    void restoreSlot(int slot, IStackKey<?> prevKey, long prevAmount, int prevTypePos, int prevKeyPos)
+    {
+        if (slot < 0 || slot >= size) return;
+
+        IStackKey<?> curKey = keys[slot];
+        if (curKey == prevKey || (curKey != EmptyStackKey.INSTANCE && curKey.equals(prevKey)))
+        {
+            amounts[slot] = prevAmount;
+            return;
+        }
+
+        detachFromBuckets(slot, curKey);
+
+        keys[slot] = prevKey;
+        amounts[slot] = prevAmount;
+
+        if (prevKey == EmptyStackKey.INSTANCE)
+        {
+            bucketOf(EmptyStackKey.INSTANCE).restoreAt(slot, prevKeyPos);
+        }
+        else
+        {
+            bucketOf(prevKey.getTypeId()).restoreAt(slot, prevTypePos);
+            bucketOf(prevKey).restoreAt(slot, prevKeyPos);
+        }
+
+        evictCacheIfAbsent(curKey);
+    }
+
     /**
      * 替换指定槽位的 Key 与数量，统一维护类型桶、Key 桶、空桶与输出堆叠缓存。
      */

@@ -1,5 +1,6 @@
 package com.wintercogs.beyonddimensions.tx;
 
+import com.wintercogs.beyonddimensions.api.capability.helper.ordered.EnergyStackTypedHandler;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.RestrictedStackHandler;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
@@ -353,5 +354,168 @@ class StorageCoreTxTest
         assertEquals(new KeyAmount(k1, 55L), orderedDst.getStackBySlot(0));
         assertTrue(orderedDst.getStackBySlot(1).isEmpty());
         assertEquals(new KeyAmount(EnergyStackKey.INSTANCE, 777L), orderedDst.getStackBySlot(2));
+    }
+
+    @Test
+    void restrictedStackHandlerForwardsRawBucketAndSlotAccessors()
+    {
+        StackHandler base = new StackHandler(3);
+        TestStackKey a = TestStackKey.of("steel", 64L);
+        Tx.commitVoid(tx -> {
+            base.setStackDirectly(0, a, 12L, tx);
+            base.setStackDirectly(1, EnergyStackKey.INSTANCE, 5000L, tx);
+        });
+
+        RestrictedStackHandler inputView = new RestrictedStackHandler(base, true, false);
+        assertNotNull(inputView.getBucketRaw(TestStackKey.TYPE_ID));
+        assertEquals(1, inputView.getBucketRaw(TestStackKey.TYPE_ID).size());
+        assertNotNull(inputView.getBucketRaw(a));
+        assertEquals(0, inputView.getBucketRaw(a).get(0));
+        assertNotNull(inputView.getBucketRaw(EmptyStackKey.INSTANCE));
+        assertEquals(1, inputView.getBucketRaw(EmptyStackKey.INSTANCE).size());
+        assertEquals(a, inputView.getKeyBySlot(0));
+        assertEquals(12L, inputView.getAmountBySlot(0));
+
+        EnergyStackTypedHandler energyAdapter = new EnergyStackTypedHandler(inputView);
+        assertEquals(5000, energyAdapter.getEnergyStored());
+        assertTrue(energyAdapter.getMaxEnergyStored() > 0);
+    }
+
+    @Test
+    void unorderedRollbackPreservesSlotTypeBucketAndFuzzyOrder()
+    {
+        UnorderedStackHandlerRemoveZero handler = new UnorderedStackHandlerRemoveZero(
+                AbstractUnorderedStackHandler.UiTimestampPolicy.NONE);
+        TestStackKey a = TestStackKey.of("ore", "a");
+        TestStackKey b = TestStackKey.of("ore", "b");
+        TestStackKey c = TestStackKey.of("gem", "c");
+
+        Tx.commitVoid(tx -> {
+            handler.insert(a, 10L, tx);
+            handler.insert(b, 10L, tx);
+            handler.insert(c, 10L, tx);
+        });
+
+        // 模拟完整提取槽位 0（会触发 slotIndex 与 TypeBucket 换尾），回滚后顺序必须完全不变
+        KeyAmount sim = Tx.simulate(tx -> handler.extract(0, 10L, tx));
+        assertEquals(a, sim.key());
+        assertEquals(10L, sim.amount());
+
+        assertEquals(a, handler.getStackBySlot(0).key());
+        assertEquals(b, handler.getStackBySlot(1).key());
+        assertEquals(c, handler.getStackBySlot(2).key());
+        var bucket = handler.getBucketRaw(TestStackKey.TYPE_ID);
+        assertNotNull(bucket);
+        assertEquals(List.of(a, b, c), List.of(bucket.get(0), bucket.get(1), bucket.get(2)));
+        // 模糊匹配数量相同时仍按原加入顺序选 a
+        assertEquals(a, Tx.simulate(tx -> handler.extract(b, 1L, true, tx)).key());
+
+        // 回滚后实际提取槽位 0 仍得到 a
+        KeyAmount real = Tx.commit(tx -> handler.extract(0, 5L, tx));
+        assertEquals(a, real.key());
+        assertEquals(5L, real.amount());
+
+        // 模拟 clearStorage 回滚也应精确恢复 slotIndex 与 TypeBucket 顺序
+        try (Tx clearSim = Tx.openRoot())
+        {
+            handler.clearStorage(clearSim);
+            assertTrue(handler.isEmpty());
+        }
+        assertEquals(a, handler.getStackBySlot(0).key());
+        assertEquals(b, handler.getStackBySlot(1).key());
+        assertEquals(c, handler.getStackBySlot(2).key());
+        bucket = handler.getBucketRaw(TestStackKey.TYPE_ID);
+        assertNotNull(bucket);
+        assertEquals(List.of(a, b, c), List.of(bucket.get(0), bucket.get(1), bucket.get(2)));
+    }
+
+    @Test
+    void orderedRollbackPreservesBucketOrderAcrossSimulateAndMultiStep()
+    {
+        StackHandler handler = new StackHandler(4);
+        TestStackKey a = TestStackKey.of("wood_a", 64L);
+        TestStackKey b = TestStackKey.of("wood_b", 64L);
+        TestStackKey c = TestStackKey.of("wood_c", 64L);
+        TestStackKey d = TestStackKey.of("wood_d", 64L);
+
+        Tx.commitVoid(tx -> {
+            handler.setStackDirectly(0, a, 10L, tx);
+            handler.setStackDirectly(1, b, 10L, tx);
+            handler.setStackDirectly(2, c, 10L, tx);
+        });
+
+        // 1) 模拟抽空槽位 0 后，类型桶必须恢复为 [0, 1, 2]，而非 [2, 1, 0]
+        KeyAmount sim = Tx.simulate(tx -> handler.extract(0, 10L, tx));
+        assertEquals(a, sim.key());
+        var typeBucket = handler.getBucketRaw(TestStackKey.TYPE_ID);
+        assertNotNull(typeBucket);
+        assertArrayEquals(new int[]{0, 1, 2}, typeBucket.toIntArray());
+        assertArrayEquals(new int[]{3}, handler.getBucketRaw(EmptyStackKey.INSTANCE).toIntArray());
+
+        // 2) 多步连锁改动（抽空 0、抽空 2、在 0 放入 d、用 d 替换 1）回滚后全部桶顺序精确还原
+        try (Tx multi = Tx.openRoot())
+        {
+            handler.extract(0, 10L, multi);
+            handler.extract(2, 10L, multi);
+            handler.insert(0, d, 5L, multi);
+            handler.setStackDirectly(1, d, 7L, multi);
+        }
+        typeBucket = handler.getBucketRaw(TestStackKey.TYPE_ID);
+        assertNotNull(typeBucket);
+        assertArrayEquals(new int[]{0, 1, 2}, typeBucket.toIntArray());
+        assertArrayEquals(new int[]{3}, handler.getBucketRaw(EmptyStackKey.INSTANCE).toIntArray());
+        assertEquals(a, handler.getKeyBySlot(0));
+        assertEquals(b, handler.getKeyBySlot(1));
+        assertEquals(c, handler.getKeyBySlot(2));
+        assertEquals(EmptyStackKey.INSTANCE, handler.getKeyBySlot(3));
+    }
+
+    @Test
+    void unorderedDrainAndRefillInSameTxPreservesTimestamps()
+    {
+        AtomicInteger onChangeCount = new AtomicInteger();
+        UnorderedStackHandlerRemoveZero handler = new UnorderedStackHandlerRemoveZero(
+                AbstractUnorderedStackHandler.UiTimestampPolicy.AUTO)
+        {
+            private long clock = 1000L;
+
+            @Override
+            protected long nowMillis()
+            {
+                return clock += 10L;
+            }
+
+            @Override
+            public void onChange()
+            {
+                onChangeCount.incrementAndGet();
+                super.onChange();
+            }
+        };
+
+        TestStackKey a = TestStackKey.of("quartz");
+        Tx.commitVoid(tx -> handler.insert(a, 10L, tx));
+        assertEquals(1010L, handler.getCreationTime(a));
+        assertEquals(1010L, handler.getLastModifiedTime(a));
+
+        // 1) 同事务 10 -> 0 -> 4：保留原 creationTime，更新 lastModifiedTime
+        onChangeCount.set(0);
+        Tx.commitVoid(tx -> {
+            assertEquals(10L, handler.extract(a, 10L, false, tx).amount());
+            assertEquals(0L, handler.insert(a, 4L, tx).amount());
+        });
+        assertEquals(1, onChangeCount.get());
+        assertEquals(1010L, handler.getCreationTime(a));
+        assertEquals(1020L, handler.getLastModifiedTime(a));
+
+        // 2) 同事务 4 -> 0 -> 4：原 creationTime 与 lastModifiedTime 均保留，且零变更通知
+        onChangeCount.set(0);
+        Tx.commitVoid(tx -> {
+            assertEquals(4L, handler.extract(a, 4L, false, tx).amount());
+            assertEquals(0L, handler.insert(a, 4L, tx).amount());
+        });
+        assertEquals(0, onChangeCount.get());
+        assertEquals(1010L, handler.getCreationTime(a));
+        assertEquals(1020L, handler.getLastModifiedTime(a));
     }
 }

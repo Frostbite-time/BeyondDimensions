@@ -26,6 +26,9 @@ final class UnorderedTxJournal implements TxParticipant
             Entry entry,
             boolean prevExisted,
             long prevAmount,
+            int prevSlotPos,
+            int prevBucketPos,
+            int prevFuzzyPos,
             long prevCreationTime,
             long prevLastModifiedTime,
             @Nullable Tag prevLoadedTag,
@@ -108,6 +111,9 @@ final class UnorderedTxJournal implements TxParticipant
                 entry,
                 entry.isIndexed(),
                 entry.amount,
+                entry.slotPos,
+                entry.bucketPos,
+                table.getFuzzyPosition(entry),
                 entry.creationTime,
                 entry.lastModifiedTime,
                 entry.loadedTag,
@@ -220,6 +226,12 @@ final class UnorderedTxJournal implements TxParticipant
                 anyChange = true;
             }
 
+            if (nowExisted && entry.baseExisted)
+            {
+                if (entry.creationTime < 0L) entry.creationTime = entry.baseCreationTime;
+                if (entry.lastModifiedTime < 0L) entry.lastModifiedTime = entry.baseLastModifiedTime;
+            }
+
             if (autoTime && nowExisted && (amountChanged || presenceChanged))
             {
                 if (commitTime < 0L) commitTime = owner.nowMillis();
@@ -263,6 +275,8 @@ final class UnorderedTxJournal implements TxParticipant
             entry.txEpoch = currentTxEpoch;
             entry.baseExisted = entry.isIndexed();
             entry.baseAmount = entry.baseExisted ? entry.amount : 0L;
+            entry.baseCreationTime = entry.baseExisted ? entry.creationTime : -1L;
+            entry.baseLastModifiedTime = entry.baseExisted ? entry.lastModifiedTime : -1L;
             dirtyEntries.add(entry);
         }
     }
@@ -318,7 +332,7 @@ final class UnorderedTxJournal implements TxParticipant
         if (undo.prevExisted())
         {
             entry.amount = undo.prevAmount();
-            table.addToIndexes(entry);
+            table.restoreToIndexes(entry, undo.prevSlotPos(), undo.prevBucketPos(), undo.prevFuzzyPos());
         }
         else
         {

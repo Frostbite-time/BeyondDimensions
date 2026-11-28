@@ -28,6 +28,8 @@ final class OrderedTxJournal implements TxParticipant
     private int[] undoSlots = new int[8];
     private IStackKey<?>[] undoKeys = new IStackKey<?>[8];
     private long[] undoAmounts = new long[8];
+    private int[] undoTypePos = new int[8];
+    private int[] undoKeyPos = new int[8];
     private Tag[] undoLoadedTags = new Tag[8];
     private int undoSize = 0;
 
@@ -71,11 +73,15 @@ final class OrderedTxJournal implements TxParticipant
             undoSlots = Arrays.copyOf(undoSlots, nextCap);
             undoKeys = Arrays.copyOf(undoKeys, nextCap);
             undoAmounts = Arrays.copyOf(undoAmounts, nextCap);
+            undoTypePos = Arrays.copyOf(undoTypePos, nextCap);
+            undoKeyPos = Arrays.copyOf(undoKeyPos, nextCap);
             undoLoadedTags = Arrays.copyOf(undoLoadedTags, nextCap);
         }
         undoSlots[undoSize] = slot;
         undoKeys[undoSize] = prevKey;
         undoAmounts[undoSize] = prevAmt;
+        undoTypePos[undoSize] = table.getTypeBucketPos(slot);
+        undoKeyPos[undoSize] = table.getKeyBucketPos(slot);
         undoLoadedTags[undoSize] = prevLoaded;
         undoSize++;
     }
@@ -94,6 +100,8 @@ final class OrderedTxJournal implements TxParticipant
             int slot = undoSlots[i];
             IStackKey<?> prevKey = undoKeys[i];
             long prevAmt = undoAmounts[i];
+            int prevTypePos = undoTypePos[i];
+            int prevKeyPos = undoKeyPos[i];
             Tag prevLoaded = undoLoadedTags[i];
             undoKeys[i] = null;
             undoLoadedTags[i] = null;
@@ -104,7 +112,7 @@ final class OrderedTxJournal implements TxParticipant
             }
             else
             {
-                table.replaceSlot(slot, prevKey, prevAmt);
+                table.restoreSlot(slot, prevKey, prevAmt, prevTypePos, prevKeyPos);
             }
             if (prevLoaded != null && prevKey != EmptyStackKey.INSTANCE)
             {

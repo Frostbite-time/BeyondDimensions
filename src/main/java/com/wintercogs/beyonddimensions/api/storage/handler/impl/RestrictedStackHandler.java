@@ -44,15 +44,45 @@ public class RestrictedStackHandler extends StackHandler
     }
 
     @Override
+    List<KeyAmount> snapshotSlots()
+    {
+        return delegate.snapshotSlots();
+    }
+
+    @Override
+    public @Nullable SlotBucket getBucketRaw(ResourceLocation typeId)
+    {
+        return delegate.getBucketRaw(typeId);
+    }
+
+    @Override
     public Optional<SlotBucket> getBucket(ResourceLocation typeId)
     {
         return delegate.getBucket(typeId);
     }
 
     @Override
+    public @Nullable SlotBucket getBucketRaw(IStackKey<?> key)
+    {
+        return delegate.getBucketRaw(key);
+    }
+
+    @Override
     public Optional<SlotBucket> getBucket(IStackKey<?> key)
     {
         return delegate.getBucket(key);
+    }
+
+    @Override
+    public @NotNull IStackKey<?> getKeyBySlot(int slot)
+    {
+        return delegate.getKeyBySlot(slot);
+    }
+
+    @Override
+    public long getAmountBySlot(int slot)
+    {
+        return delegate.getAmountBySlot(slot);
     }
 
     @Override
