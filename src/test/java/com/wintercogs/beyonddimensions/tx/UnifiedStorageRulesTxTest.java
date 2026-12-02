@@ -193,4 +193,205 @@ class UnifiedStorageRulesTxTest
         assertEquals(5L, left.amount());
         assertTrue(storage.isEmpty());
     }
+
+    @Test
+    void multiStepChainAndDiamondSharedLimitAndEffects()
+    {
+        DimensionsNet net = new DimensionsNet(true);
+        UnifiedStorage storage = net.getUnifiedStorage();
+
+        TestStackKey a = TestStackKey.of("chain_a");
+        TestStackKey b = TestStackKey.of("chain_b");
+        TestStackKey c = TestStackKey.of("chain_c");
+        TestStackKey d = TestStackKey.of("chain_d");
+        TestStackKey shared = TestStackKey.of("chain_shared");
+        TestStackKey energy = TestStackKey.of("chain_energy");
+
+        Tx.commitVoid(tx -> storage.insert(energy, 1050L, tx));
+
+        List<String> effectLog = new ArrayList<>();
+
+        // A -> 2 B + 1 C, 扣 10 energy
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "chain_a_rule"), a,
+                req -> InsertPlan.convert()
+                        .add(b, 2L)
+                        .add(c, 1L)
+                        .take(energy, 10L)
+                        .onCommit((r, done) -> effectLog.add("A:" + done)));
+        // B -> 1 shared + 3 D
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "chain_b_rule"), b,
+                req -> InsertPlan.convert()
+                        .add(shared, 1L)
+                        .add(d, 3L)
+                        .onCommit((r, done) -> effectLog.add("B:" + done)));
+        // C -> 2 shared
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "chain_c_rule"), c,
+                req -> InsertPlan.convert()
+                        .add(shared, 2L)
+                        .onCommit((r, done) -> effectLog.add("C:" + done)));
+        // shared 单次流经本规则最多 12 个；A 每 1 单位产生 (2*1 + 1*2) = 4 个 shared -> 最多 3 个 A
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "chain_shared_limit"), shared,
+                req -> InsertPlan.store().limit(12L));
+        // energy 至少保留 1000 -> 可扣 50 -> 最多 5 个 A；受 shared 上限收紧到 3 个 A
+        addExtractRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "chain_energy_reserve"), energy,
+                req -> ExtractPlan.allow().keepAtLeast(1000L));
+
+        KeyAmount simLeft = Tx.simulate(tx -> storage.insert(a, 10L, tx));
+        assertEquals(7L, simLeft.amount());
+        assertEquals(1050L, storage.getStackByKey(energy).amount());
+        assertTrue(effectLog.isEmpty());
+
+        KeyAmount left = Tx.commit(tx -> storage.insert(a, 10L, tx));
+        assertEquals(7L, left.amount());
+        assertEquals(0L, storage.getStackByKey(a).amount());
+        assertEquals(0L, storage.getStackByKey(b).amount());
+        assertEquals(0L, storage.getStackByKey(c).amount());
+        assertEquals(12L, storage.getStackByKey(shared).amount());
+        assertEquals(18L, storage.getStackByKey(d).amount());
+        assertEquals(1020L, storage.getStackByKey(energy).amount());
+        assertEquals(List.of("B:6", "C:3", "A:3"), effectLog);
+    }
+
+    @Test
+    void slotMaxSizeDoesNotBreakMonotonicityWhenTakeEmptiesExistingKey()
+    {
+        TestStackKey x = TestStackKey.of("slot_x");
+        TestStackKey a = TestStackKey.of("slot_a");
+        TestStackKey b = TestStackKey.of("slot_b");
+        TestStackKey c = TestStackKey.of("slot_c");
+
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "swap_slot_rule"), x,
+                req -> InsertPlan.convert().take(a, 1L).add(c, 1L));
+
+        // 种类已满（2/2）：即使请求 10 恰好能把 a 扣空，也不能借同次操作释槽挤入新键 c，1..10 一致拒绝
+        for (long reqAmount : new long[] {1L, 5L, 9L, 10L})
+        {
+            UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
+            storage.setSlotMaxSize(2);
+            Tx.commitVoid(tx -> {
+                storage.insert(a, 10L, tx);
+                storage.insert(b, 10L, tx);
+            });
+
+            KeyAmount left = Tx.commit(tx -> storage.insert(x, reqAmount, tx));
+            assertEquals(reqAmount, left.amount(), "种类已满时请求 " + reqAmount + " 应保持单调一致地拒收");
+            assertEquals(10L, storage.getStackByKey(a).amount());
+            assertEquals(0L, storage.getStackByKey(c).amount());
+        }
+    }
+
+    @Test
+    void planningReadsInitialSnapshotAndPreventsIntermediateUnlock()
+    {
+        TestStackKey x = TestStackKey.of("snap_x");
+        TestStackKey a = TestStackKey.of("snap_a");
+        TestStackKey b = TestStackKey.of("snap_b");
+
+        // 规则 1：每个 x 拆成 1 a + 1 b
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "snap_unpack"), x,
+                req -> InsertPlan.convert().add(a, 1L).add(b, 1L));
+        // 规则 2：无论通过 stored(a) 还是绕路通过 net().getUnifiedStorage() 读，都应只看到初始值 5，不会因 k=5 临时涨到 10 而解锁
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "snap_gate_b"), b,
+                req -> {
+                    long viaStored = req.stored(a);
+                    long viaNet = req.net().getUnifiedStorage().getAmountByKey(a);
+                    assertEquals(viaStored, viaNet);
+                    return viaNet >= 10L ? InsertPlan.store() : InsertPlan.reject();
+                });
+
+        UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
+        Tx.commitVoid(tx -> storage.insert(a, 5L, tx));
+
+        for (long reqAmount : new long[] {1L, 4L, 5L, 10L})
+        {
+            KeyAmount left = Tx.commit(tx -> storage.insert(x, reqAmount, tx));
+            assertEquals(reqAmount, left.amount());
+            assertEquals(5L, storage.getStackByKey(a).amount());
+            assertEquals(0L, storage.getStackByKey(b).amount());
+        }
+    }
+
+    @Test
+    void capStoredAndKeepAtLeastApplyToTotalOperationDeltaAndStayMonotonic()
+    {
+        TestStackKey e = TestStackKey.of("redline_e");
+
+        // 规则 1：keepsInput 存 1 个 e（绕过规则 2），同时 add(e, 1) 走规则 2
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "redline_dup"), e,
+                req -> InsertPlan.store().add(e, 1L));
+        // 规则 2：声明 e 的最终存量上限为 100（应约束整次操作对 e 的总写入 2k，而非仅流经规则 2 的 1k）
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "redline_cap"), e,
+                req -> InsertPlan.store().capStored(100L));
+        // 提取保底 95：即使存在先加后减的规则，也不能借本批增量凑保底
+        addExtractRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "redline_floor"), e,
+                req -> ExtractPlan.allow().keepAtLeast(95L));
+
+        UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
+        Tx.commitVoid(tx -> storage.setAmountByKey(e, 90L, tx));
+
+        // 初始 90，每 1 单位净写入 2 个 e，封顶 100 -> 最多接收 5 个
+        KeyAmount simLeft = Tx.simulate(tx -> storage.insert(e, 10L, tx));
+        assertEquals(5L, simLeft.amount());
+
+        // 对 1..5 每一个更小请求都必须完整接收且保持单调连续
+        for (long amount = 1L; amount <= 5L; amount++)
+        {
+            long reqAmount = amount;
+            UnifiedStorage copy = new DimensionsNet(true).getUnifiedStorage();
+            Tx.commitVoid(tx -> copy.setAmountByKey(e, 90L, tx));
+            KeyAmount left = Tx.commit(tx -> copy.insert(e, reqAmount, tx));
+            assertEquals(0L, left.amount());
+            assertEquals(90L + 2L * reqAmount, copy.getStackByKey(e).amount());
+        }
+
+        // 存满 100 后提取：保底 95，最多交出 5 个，且 1..5 全部足量交出
+        Tx.commitVoid(tx -> storage.setAmountByKey(e, 100L, tx));
+        KeyAmount simExtracted = Tx.simulate(tx -> storage.extract(e, 20L, false, tx));
+        assertEquals(5L, simExtracted.amount());
+        for (long amount = 1L; amount <= 5L; amount++)
+        {
+            long reqAmount = amount;
+            UnifiedStorage copy = new DimensionsNet(true).getUnifiedStorage();
+            Tx.commitVoid(tx -> copy.setAmountByKey(e, 100L, tx));
+            KeyAmount got = Tx.commit(tx -> copy.extract(e, reqAmount, false, tx));
+            assertEquals(reqAmount, got.amount());
+            assertEquals(100L - reqAmount, copy.getStackByKey(e).amount());
+        }
+    }
+
+    @Test
+    void bidirectionalSameKeyWithKeepAtLeastCannotBypassReserve()
+    {
+        TestStackKey x = TestStackKey.of("bidir_x");
+
+        // 每存 1 个 x：存 1 + add 1（总增 2）再 take 1（触发保底 1000）
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "bidir_insert"), x,
+                req -> InsertPlan.store().add(x, 1L).take(x, 1L));
+        addExtractRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "bidir_keep"), x,
+                req -> ExtractPlan.allow().keepAtLeast(1000L));
+
+        UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
+        Tx.commitVoid(tx -> storage.setAmountByKey(x, 995L, tx));
+
+        // 初始 995 < 保底 1000：无论请求 1、4、5、6 都一致拒收，不再出现“存 5 成功、存 4 失败”
+        for (long reqAmount : new long[] {1L, 4L, 5L, 6L})
+        {
+            KeyAmount left = Tx.commit(tx -> storage.insert(x, reqAmount, tx));
+            assertEquals(reqAmount, left.amount());
+            assertEquals(995L, storage.getStackByKey(x).amount());
+        }
+
+        // 初始 1005 > 保底 1000：可用扣减量 5 -> 最多 5，且 1..5 全部可完整接收（净 +amount）
+        Tx.commitVoid(tx -> storage.setAmountByKey(x, 1005L, tx));
+        assertEquals(5L, Tx.simulate(tx -> storage.insert(x, 10L, tx)).amount());
+        for (long amount = 1L; amount <= 5L; amount++)
+        {
+            long reqAmount = amount;
+            UnifiedStorage copy = new DimensionsNet(true).getUnifiedStorage();
+            Tx.commitVoid(tx -> copy.setAmountByKey(x, 1005L, tx));
+            KeyAmount left = Tx.commit(tx -> copy.insert(x, reqAmount, tx));
+            assertEquals(0L, left.amount());
+            assertEquals(1005L + reqAmount, copy.getStackByKey(x).amount());
+        }
+    }
 }

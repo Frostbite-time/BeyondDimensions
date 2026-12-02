@@ -10,15 +10,17 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
  * <pre>{@code
  * InsertPlan.convert().add(emptyBucket, 1).add(water, 1000) // 每个水桶拆成空桶和一桶水
  * InsertPlan.store().take(energy, 10)                      // 照常存入，每个扣 10 能量，不够就不收
+ * InsertPlan.store().capStored(10000)                      // 该资源在网络中最多存到 10000 个
  * }</pre>
  */
 public final class InsertPlan extends StoragePlan
 {
     private final boolean keepsInput;
+    private long maxStored = -1L;
 
     private InsertPlan(boolean rejected, boolean keepsInput)
     {
-        super(rejected, 1L);
+        super(rejected);
         this.keepsInput = keepsInput;
     }
 
@@ -73,11 +75,22 @@ public final class InsertPlan extends StoragePlan
     }
 
     /**
-     * 最多接收 max 个请求的资源，负数按 0 处理
+     * 单次操作流经本条规则最多接收 max 个请求的资源，负数按 0 处理；多次调用取更小者
      */
     public InsertPlan limit(long max)
     {
         setLimit(max);
+        return this;
+    }
+
+    /**
+     * 声明该资源在网络中的最终存量上限（负数按 0 处理）；多次调用取更小者。
+     * 约束等价于将本次操作对该资源的有效容量收紧为 {@code min(slotCapacity, max)}，作用于整次操作对该资源的全部写入。
+     */
+    public InsertPlan capStored(long max)
+    {
+        long clamped = Math.max(0L, max);
+        this.maxStored = (this.maxStored < 0L) ? clamped : Math.min(this.maxStored, clamped);
         return this;
     }
 
@@ -96,5 +109,13 @@ public final class InsertPlan extends StoragePlan
     public boolean keepsInput()
     {
         return keepsInput;
+    }
+
+    /**
+     * 该资源声明的最终存量上限，负数表示未限制
+     */
+    public long maxStored()
+    {
+        return maxStored;
     }
 }

@@ -11,14 +11,13 @@ Inserts and extracts each have their own table. For each resource, the rules are
 that returns a plan decides, and a rule that returns `null` passes to the next. If no rule returns a plan, the resource is
 stored or handed out as usual.
 
-A rule receives a request:
+A rule receives a planning request:
 
 | Method | Returns |
 | --- | --- |
 | `key()` | The resource |
-| `amount()` | The amount requested |
 | `net()` | The network |
-| `stored(key)` | How much of `key` the network holds, counting changes this operation hasn't committed yet |
+| `stored(key)` | How much of `key` the network held before this rule operation began |
 
 ## Insert plans
 
@@ -35,7 +34,8 @@ The `add` and `take` amounts below apply to each individual input resource:
 | --- | --- |
 | `add(key, amount)` | Also store `amount` of `key` |
 | `take(key, amount)` | Remove `amount` of `key` from the network; without enough, accept fewer input resources |
-| `limit(max)` | Accept at most `max` of the requested resource |
+| `limit(max)` | Accept at most `max` through this rule in a single operation |
+| `capStored(max)` | Cap the network's final stored amount of this resource at `max` across the whole operation |
 | `onCommit((request, amount) -> ...)` | Run once the operation is committed, with the amount accepted; not during simulation |
 
 Insert and extract plans both use a fixed input unit of 1. Conversions cannot require a group of multiple input resources.
@@ -47,7 +47,8 @@ Insert and extract plans both use a fixed input unit of 1. Conversions cannot re
 | `ExtractPlan.reject()` | Hand out nothing |
 | `ExtractPlan.allow()` | Hand out the resource |
 | `take(key, amount)` | For each one handed out, also remove `amount` of `key`; without enough, hand out fewer |
-| `limit(max)` | Hand out at most `max` |
+| `limit(max)` | Hand out at most `max` through this rule in a single operation |
+| `keepAtLeast(min)` | Keep at least `min` of this resource in the network after the whole operation |
 | `onCommit((request, amount) -> ...)` | Run once committed, with the amount handed out |
 
 The network only ever hands out the resource that was asked for.
@@ -79,7 +80,7 @@ UnifiedStorageRules.insert(ResourceLocation.fromNamespaceAndPath("examplemod", "
 // The last 1,000 cobblestone stay in the network
 UnifiedStorageRules.extract(ResourceLocation.fromNamespaceAndPath("examplemod", "keep_cobblestone"),
         new ItemStackKey(new ItemStack(Items.COBBLESTONE)),
-        request -> ExtractPlan.allow().limit(request.stored(request.key()) - 1000));
+        request -> ExtractPlan.allow().keepAtLeast(1000));
 
 // Nothing from Create goes into networks
 UnifiedStorageRules.insertMatching(ResourceLocation.fromNamespaceAndPath("examplemod", "no_create"),
@@ -89,13 +90,15 @@ UnifiedStorageRules.insertMatching(ResourceLocation.fromNamespaceAndPath("exampl
 
 ## Writing rules
 
-- A rule only reads and must not change any storage. It is called both when simulating and when carrying out an
-  operation, and the same state must give the same plan. Changes to storage go in the plan; other side effects go in
-  `onCommit`.
-- If a request can accept or hand out `n` resources, any smaller request in the same state must also be fully
-  executable. Do not impose batch thresholds based on `request.amount()`.
+- Rules run in two phases (plan then execute): the entire conversion chain is expanded against the initial state before
+  any storage mutation happens. During planning a rule only reads and must not modify any storage; put storage changes
+  in the plan and other side effects in `onCommit`.
+- Rules are called both when simulating and when executing, and the same state must return the same plan (avoid
+  randomness or non-deterministic state) so any smaller request `0..n` remains fully executable.
 - Resources a plan adds or takes pass through the rules too, but each rule applies at most once along the way, so a
   rule can't loop.
+- Prefer `capStored(max)` and `keepAtLeast(min)` for inventory caps and reserves so the constraint applies to the
+  operation's total additions or removals of that resource.
 - Matchers run for every insert or extract, so keep them cheap. Rules for one exact resource are looked up directly.
 - If a rule throws, the operation is refused and the error is logged, once per rule.
 - Beyond Dimensions registers one insert rule itself: `beyonddimensions:uncompress_matter_ball` unpacks Compressed

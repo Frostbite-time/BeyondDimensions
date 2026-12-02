@@ -4,14 +4,23 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.rule.*;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
+import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * 统一存储的规则执行器：在当前 {@link TxContext} 中按 {@link UnifiedStorageRules} 执行插入/提取计划，
- * 通过嵌套子事务完成单位试算与二分，并将 {@link StorageEffect} 延迟至根事务提交后运行。
+ * 统一存储的规则执行器：采用“先规划、后执行”两阶段模型。
+ * <ol>
+ *     <li>规划期：在存储零修改的初始快照上递归展开整条转换链，汇总每 1 单位顶层输入对应的落盘写入、扣除、
+ *     规则流量上限、库存红线与延迟效果；</li>
+ *     <li>执行期：基于初始存量、容量、种类上限与全部约束闭式求解最大可行单位数 {@code k}，一次性落盘并登记延迟效果。</li>
+ * </ol>
  */
 final class StorageTransaction
 {
@@ -29,7 +38,7 @@ final class StorageTransaction
     private static final RuleFailed RULE_FAILED = new RuleFailed();
 
     /**
-     * 一条转换链上已经生效的规则
+     * 一条转换链上已经生效的规则（防循环）
      */
     private record Path(UnifiedStorageRules.Entry<?> entry, @Nullable Path parent)
     {
@@ -41,27 +50,39 @@ final class StorageTransaction
         }
     }
 
+    private record RuleKey(UnifiedStorageRules.Entry<?> entry, IStackKey<?> key)
+    {
+    }
+
+    private static final class FlowLimit
+    {
+        long mult;
+        long limit;
+
+        FlowLimit(long mult, long limit)
+        {
+            this.mult = mult;
+            this.limit = limit;
+        }
+    }
+
+    private record PlannedEffect(UnifiedStorageRules.Entry<?> entry, StorageRequest request, StorageEffect effect, long multiplier)
+    {
+    }
+
     private final class Request implements StorageRequest
     {
         private final IStackKey<?> key;
-        private final long amount;
 
-        Request(IStackKey<?> key, long amount)
+        Request(IStackKey<?> key)
         {
             this.key = key;
-            this.amount = amount;
         }
 
         @Override
         public IStackKey<?> key()
         {
             return key;
-        }
-
-        @Override
-        public long amount()
-        {
-            return amount;
         }
 
         @Override
@@ -74,6 +95,134 @@ final class StorageTransaction
         public long stored(IStackKey<?> key)
         {
             return storage.storedAmount(key);
+        }
+    }
+
+    /**
+     * 规划期展开得到的每 1 单位顶层输入对应的线性计划。
+     */
+    private static final class CompiledPlan
+    {
+        boolean impossible;
+        long maxMultiplier = 1L;
+        @Nullable Object2LongLinkedOpenHashMap<IStackKey<?>> adds;
+        @Nullable Object2LongLinkedOpenHashMap<IStackKey<?>> takes;
+        @Nullable Object2ObjectOpenHashMap<RuleKey, FlowLimit> ruleLimits;
+        @Nullable Object2LongOpenHashMap<IStackKey<?>> maxStoredCaps;
+        @Nullable Object2LongOpenHashMap<IStackKey<?>> minRemainingFloors;
+        @Nullable List<PlannedEffect> effects;
+
+        void recordMultiplier(long mult)
+        {
+            if (mult > maxMultiplier)
+            {
+                maxMultiplier = mult;
+            }
+        }
+
+        void addDirect(IStackKey<?> key, long mult)
+        {
+            if (adds == null)
+            {
+                adds = new Object2LongLinkedOpenHashMap<>(4);
+            }
+            long prev = adds.getLong(key);
+            try
+            {
+                adds.put(key, Math.addExact(prev, mult));
+            }
+            catch (ArithmeticException overflow)
+            {
+                impossible = true;
+            }
+        }
+
+        void takeDirect(IStackKey<?> key, long mult)
+        {
+            if (takes == null)
+            {
+                takes = new Object2LongLinkedOpenHashMap<>(4);
+            }
+            long prev = takes.getLong(key);
+            try
+            {
+                takes.put(key, Math.addExact(prev, mult));
+            }
+            catch (ArithmeticException overflow)
+            {
+                impossible = true;
+            }
+        }
+
+        void addRuleLimit(UnifiedStorageRules.Entry<?> entry, IStackKey<?> key, long mult, long limit)
+        {
+            if (limit == 0L)
+            {
+                impossible = true;
+                return;
+            }
+            if (ruleLimits == null)
+            {
+                ruleLimits = new Object2ObjectOpenHashMap<>(4);
+            }
+            RuleKey rk = new RuleKey(entry, key);
+            FlowLimit existing = ruleLimits.get(rk);
+            if (existing == null)
+            {
+                ruleLimits.put(rk, new FlowLimit(mult, limit));
+            }
+            else
+            {
+                try
+                {
+                    existing.mult = Math.addExact(existing.mult, mult);
+                }
+                catch (ArithmeticException overflow)
+                {
+                    impossible = true;
+                    return;
+                }
+                existing.limit = Math.min(existing.limit, limit);
+            }
+        }
+
+        void addMaxStoredCap(IStackKey<?> key, long maxStored)
+        {
+            if (maxStoredCaps == null)
+            {
+                maxStoredCaps = new Object2LongOpenHashMap<>(4);
+                maxStoredCaps.defaultReturnValue(-1L);
+            }
+            long prev = maxStoredCaps.getLong(key);
+            maxStoredCaps.put(key, prev < 0L ? maxStored : Math.min(prev, maxStored));
+        }
+
+        void addMinRemainingFloor(IStackKey<?> key, long minRemaining)
+        {
+            if (minRemaining <= 0L) return;
+            if (minRemainingFloors == null)
+            {
+                minRemainingFloors = new Object2LongOpenHashMap<>(4);
+                minRemainingFloors.defaultReturnValue(0L);
+            }
+            long prev = minRemainingFloors.getLong(key);
+            if (minRemaining > prev)
+            {
+                minRemainingFloors.put(key, minRemaining);
+            }
+        }
+
+        void addEffects(UnifiedStorageRules.Entry<?> entry, StorageRequest request, List<StorageEffect> planEffects, long mult)
+        {
+            if (planEffects.isEmpty()) return;
+            if (effects == null)
+            {
+                effects = new ArrayList<>(planEffects.size());
+            }
+            for (int i = 0; i < planEffects.size(); i++)
+            {
+                effects.add(new PlannedEffect(entry, request, planEffects.get(i), mult));
+            }
         }
     }
 
@@ -100,228 +249,306 @@ final class StorageTransaction
 
     /**
      * 在给定事务中按规则加入 amount 个 key，返回接收的数量。
-     * 若某条规则异常，自动回滚本操作产生的一切改动并返回 0。
+     * 若某条规则异常，不改动存储并返回 0。
      */
     long insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        try (Tx scope = tx.openNested())
+        if (amount <= 0L) return 0L;
+        CompiledPlan compiled = new CompiledPlan();
+        UnifiedStorage.beginPlanning();
+        try
         {
-            long accepted = insert(key, amount, null, scope);
-            if (accepted > 0L)
-            {
-                scope.commit();
-            }
-            return accepted;
+            planInsert(key, 1L, null, compiled);
         }
         catch (RuleFailed failed)
         {
             return 0L;
         }
+        finally
+        {
+            UnifiedStorage.endPlanning();
+        }
+        return execute(compiled, amount, tx);
     }
 
     /**
      * 在给定事务中按规则交出 amount 个 key，返回交出的数量。
-     * 若某条规则异常，自动回滚本操作产生的一切改动并返回 0。
+     * 若某条规则异常，不改动存储并返回 0。
      */
     long extract(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        try (Tx scope = tx.openNested())
+        if (amount <= 0L) return 0L;
+        CompiledPlan compiled = new CompiledPlan();
+        UnifiedStorage.beginPlanning();
+        try
         {
-            long delivered = extract(key, amount, null, scope);
-            if (delivered > 0L)
-            {
-                scope.commit();
-            }
-            return delivered;
+            planExtract(key, 1L, null, compiled);
         }
         catch (RuleFailed failed)
         {
             return 0L;
         }
+        finally
+        {
+            UnifiedStorage.endPlanning();
+        }
+        return execute(compiled, amount, tx);
     }
 
-    private long insert(IStackKey<?> key, long amount, @Nullable Path path, @NotNull TxContext tx)
+    /* =================== 阶段 1：纯规划展开 =================== */
+
+    private void planInsert(IStackKey<?> key, long mult, @Nullable Path path, CompiledPlan compiled)
     {
+        if (compiled.impossible) return;
+        compiled.recordMultiplier(mult);
+
         for (var entry = insertRules.next(key, null); entry != null; entry = insertRules.next(key, entry))
         {
             if (Path.contains(path, entry))
                 continue;
-            Request request = new Request(key, amount);
+            Request request = new Request(key);
             InsertPlan plan;
-            UnifiedStorage.beginPlanning();
             try
             {
                 plan = entry.rule().plan(request);
             }
             catch (RuntimeException failure)
             {
-                entry.report("planning an insert of " + amount + " " + key, failure);
+                entry.report("planning an insert of " + key, failure);
                 throw RULE_FAILED;
             }
-            finally
-            {
-                UnifiedStorage.endPlanning();
-            }
             if (plan != null)
-                return apply(entry, plan, request, new Path(entry, path), tx);
+            {
+                expandPlan(entry, plan, request, mult, new Path(entry, path), compiled);
+                return;
+            }
         }
-        return addDirect(key, amount, tx);
+        compiled.addDirect(key, mult);
     }
 
-    private long extract(IStackKey<?> key, long amount, @Nullable Path path, @NotNull TxContext tx)
+    private void planExtract(IStackKey<?> key, long mult, @Nullable Path path, CompiledPlan compiled)
     {
+        if (compiled.impossible) return;
+        compiled.recordMultiplier(mult);
+
         for (var entry = extractRules.next(key, null); entry != null; entry = extractRules.next(key, entry))
         {
             if (Path.contains(path, entry))
                 continue;
-            Request request = new Request(key, amount);
+            Request request = new Request(key);
             ExtractPlan plan;
-            UnifiedStorage.beginPlanning();
             try
             {
                 plan = entry.rule().plan(request);
             }
             catch (RuntimeException failure)
             {
-                entry.report("planning an extraction of " + amount + " " + key, failure);
+                entry.report("planning an extraction of " + key, failure);
                 throw RULE_FAILED;
             }
-            finally
-            {
-                UnifiedStorage.endPlanning();
-            }
             if (plan != null)
-                return apply(entry, plan, request, new Path(entry, path), tx);
+            {
+                expandPlan(entry, plan, request, mult, new Path(entry, path), compiled);
+                return;
+            }
         }
-        return removeDirect(key, amount, tx);
+        compiled.takeDirect(key, mult);
     }
 
-    private long apply(UnifiedStorageRules.Entry<?> entry, StoragePlan plan, Request request, Path path, @NotNull TxContext tx)
+    private void expandPlan(UnifiedStorageRules.Entry<?> entry, StoragePlan plan, Request request, long mult, Path path, CompiledPlan compiled)
     {
         if (plan.rejected())
-            return 0L;
-        long unit = plan.unit();
-        long units = request.amount() / unit;
-        if (plan.limit() >= 0L)
-            units = Math.min(units, plan.limit() / unit);
-        long done = fit(units, tx, (k, attemptTx) -> applyUnits(plan, request, k, path, attemptTx)) * unit;
-        if (done > 0L)
         {
-            for (StorageEffect effect : plan.effects())
-            {
-                tx.deferEffect(() -> {
-                    try
-                    {
-                        effect.run(request, done);
-                    }
-                    catch (RuntimeException failure)
-                    {
-                        entry.report("running an effect", failure);
-                    }
-                });
-            }
+            compiled.impossible = true;
+            return;
         }
-        return done;
-    }
+        if (plan.limit() >= 0L)
+        {
+            compiled.addRuleLimit(entry, request.key(), mult, plan.limit());
+            if (compiled.impossible) return;
+        }
 
-    private boolean applyUnits(StoragePlan plan, Request request, long k, Path path, @NotNull TxContext tx)
-    {
-        long amount = k * plan.unit();
         if (plan instanceof InsertPlan insertPlan)
         {
-            if (insertPlan.keepsInput() && addDirect(request.key(), amount, tx) < amount)
-                return false;
+            if (insertPlan.maxStored() >= 0L)
+            {
+                compiled.addMaxStoredCap(request.key(), insertPlan.maxStored());
+            }
+            if (insertPlan.keepsInput())
+            {
+                compiled.addDirect(request.key(), mult);
+                if (compiled.impossible) return;
+            }
         }
-        else if (removeDirect(request.key(), amount, tx) < amount)
+        else if (plan instanceof ExtractPlan extractPlan)
         {
-            return false;
+            if (extractPlan.minRemaining() > 0L)
+            {
+                compiled.addMinRemainingFloor(request.key(), extractPlan.minRemaining());
+            }
+            compiled.takeDirect(request.key(), mult);
+            if (compiled.impossible) return;
         }
+
         for (StoragePlan.Change change : plan.changes())
         {
-            long total;
+            long nextMult;
             try
             {
-                total = Math.multiplyExact(change.amount(), k);
+                nextMult = Math.multiplyExact(mult, change.amount());
             }
             catch (ArithmeticException overflow)
             {
-                return false;
+                compiled.impossible = true;
+                return;
             }
-            long done = change.add()
-                    ? insert(change.key(), total, path, tx)
-                    : extract(change.key(), total, path, tx);
-            if (done < total)
-                return false;
-        }
-        return true;
-    }
-
-    @FunctionalInterface
-    private interface UnitAttempt
-    {
-        boolean tryApply(long units, TxContext tx);
-    }
-
-    /**
-     * 能完整成立的最大单位数：先试全部，不行再二分；成立的那份变更通过嵌套子事务提交合并到 {@code tx}。
-     */
-    private long fit(long units, @NotNull TxContext tx, UnitAttempt attempt)
-    {
-        if (units <= 0L)
-            return 0L;
-
-        try (Tx full = tx.openNested())
-        {
-            if (attempt.tryApply(units, full))
+            if (change.add())
             {
-                full.commit();
-                return units;
+                planInsert(change.key(), nextMult, path, compiled);
             }
-        }
-
-        long fits = 0L;
-        long fails = units;
-        while (fails - fits > 1L)
-        {
-            long middle = fits + (fails - fits) / 2;
-            boolean ok;
-            try (Tx probe = tx.openNested())
-            {
-                ok = attempt.tryApply(middle, probe);
-            }
-            if (ok)
-                fits = middle;
             else
-                fails = middle;
+            {
+                planExtract(change.key(), nextMult, path, compiled);
+            }
+            if (compiled.impossible) return;
         }
 
-        if (fits > 0L)
+        compiled.addEffects(entry, request, plan.effects(), mult);
+    }
+
+    /* =================== 阶段 2：闭式求解与一次性执行 =================== */
+
+    private long execute(CompiledPlan compiled, long requested, @NotNull TxContext tx)
+    {
+        if (compiled.impossible || requested <= 0L)
         {
-            try (Tx chosen = tx.openNested())
+            return 0L;
+        }
+
+        long k = requested;
+        if (compiled.maxMultiplier > 1L)
+        {
+            k = Math.min(k, Long.MAX_VALUE / compiled.maxMultiplier);
+        }
+
+        if (compiled.ruleLimits != null)
+        {
+            for (FlowLimit flow : compiled.ruleLimits.values())
             {
-                if (attempt.tryApply(fits, chosen))
+                k = Math.min(k, flow.limit / flow.mult);
+                if (k <= 0L) return 0L;
+            }
+        }
+
+        if (compiled.adds != null)
+        {
+            int newKeyCount = 0;
+            boolean checkSlots = storage.slotMaxSize < Integer.MAX_VALUE;
+            for (var e : compiled.adds.object2LongEntrySet())
+            {
+                IStackKey<?> key = e.getKey();
+                long perUnit = e.getLongValue();
+                if (admits != null && !admits.test(key))
                 {
-                    chosen.commit();
-                    return fits;
+                    return 0L;
+                }
+                long current = storage.storedAmount(key);
+                if (checkSlots && current == 0L && !storage.hasStack(key))
+                {
+                    newKeyCount++;
+                }
+                long effectiveCap = storage.slotCapacity;
+                if (compiled.maxStoredCaps != null)
+                {
+                    long cap = compiled.maxStoredCaps.getLong(key);
+                    if (cap >= 0L)
+                    {
+                        effectiveCap = Math.min(effectiveCap, cap);
+                    }
+                }
+                long room = effectiveCap <= current ? 0L : (effectiveCap - current);
+                k = Math.min(k, room / perUnit);
+                if (k <= 0L) return 0L;
+            }
+            if (checkSlots && (long) storage.getSlots() + newKeyCount > storage.slotMaxSize)
+            {
+                return 0L;
+            }
+        }
+
+        if (compiled.takes != null)
+        {
+            for (var e : compiled.takes.object2LongEntrySet())
+            {
+                IStackKey<?> key = e.getKey();
+                long perUnit = e.getLongValue();
+                long current = storage.storedAmount(key);
+                long floor = compiled.minRemainingFloors == null ? 0L : compiled.minRemainingFloors.getLong(key);
+                long available = current <= floor ? 0L : (current - floor);
+                k = Math.min(k, available / perUnit);
+                if (k <= 0L) return 0L;
+            }
+        }
+
+        if (k <= 0L) return 0L;
+
+        final long done = k;
+        try (Tx scope = tx.openNested())
+        {
+            if (compiled.takes != null)
+            {
+                for (var e : compiled.takes.object2LongEntrySet())
+                {
+                    IStackKey<?> key = e.getKey();
+                    long takePerUnit = e.getLongValue();
+                    long addPerUnit = compiled.adds == null ? 0L : compiled.adds.getLong(key);
+                    if (takePerUnit > addPerUnit)
+                    {
+                        long netTake = (takePerUnit - addPerUnit) * done;
+                        if (storage.removeWithoutRules(key, netTake, scope) < netTake)
+                        {
+                            return 0L;
+                        }
+                    }
                 }
             }
-            return 0L;
+            if (compiled.adds != null)
+            {
+                for (var e : compiled.adds.object2LongEntrySet())
+                {
+                    IStackKey<?> key = e.getKey();
+                    long addPerUnit = e.getLongValue();
+                    long takePerUnit = compiled.takes == null ? 0L : compiled.takes.getLong(key);
+                    if (addPerUnit > takePerUnit)
+                    {
+                        long netAdd = (addPerUnit - takePerUnit) * done;
+                        if (storage.addWithoutRules(key, netAdd, scope) > 0L)
+                        {
+                            return 0L;
+                        }
+                    }
+                }
+            }
+            if (compiled.effects != null)
+            {
+                for (int i = 0; i < compiled.effects.size(); i++)
+                {
+                    PlannedEffect pe = compiled.effects.get(i);
+                    long effectAmount = pe.multiplier * done;
+                    scope.deferEffect(() -> {
+                        try
+                        {
+                            pe.effect.run(pe.request, effectAmount);
+                        }
+                        catch (RuntimeException failure)
+                        {
+                            pe.entry.report("running an effect", failure);
+                        }
+                    });
+                }
+            }
+            scope.commit();
+            return done;
         }
-        return 0L;
-    }
-
-    private long addDirect(IStackKey<?> key, long amount, @NotNull TxContext tx)
-    {
-        if (amount <= 0L || (admits != null && !admits.test(key)))
-            return 0L;
-        long left = storage.addWithoutRules(key, amount, tx);
-        return Math.max(0L, amount - left);
-    }
-
-    private long removeDirect(IStackKey<?> key, long amount, @NotNull TxContext tx)
-    {
-        if (amount <= 0L)
-            return 0L;
-        return storage.removeWithoutRules(key, amount, tx);
     }
 }

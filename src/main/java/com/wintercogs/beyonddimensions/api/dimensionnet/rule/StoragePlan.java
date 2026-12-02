@@ -21,17 +21,13 @@ public abstract sealed class StoragePlan permits InsertPlan, ExtractPlan
     }
 
     private final boolean rejected;
-    private final long unit;
     private long limit = -1L;
     private final List<Change> changes = new ArrayList<>();
     private final List<StorageEffect> effects = new ArrayList<>();
 
-    StoragePlan(boolean rejected, long unit)
+    StoragePlan(boolean rejected)
     {
-        if (unit <= 0L)
-            throw new IllegalArgumentException("A plan unit must be positive, got " + unit);
         this.rejected = rejected;
-        this.unit = unit;
     }
 
     void addChange(IStackKey<?> key, long amount, boolean add)
@@ -44,7 +40,8 @@ public abstract sealed class StoragePlan permits InsertPlan, ExtractPlan
 
     void setLimit(long max)
     {
-        limit = Math.max(0L, max);
+        long clamped = Math.max(0L, max);
+        limit = (limit < 0L) ? clamped : Math.min(limit, clamped);
     }
 
     void addEffect(StorageEffect effect)
@@ -61,15 +58,7 @@ public abstract sealed class StoragePlan permits InsertPlan, ExtractPlan
     }
 
     /**
-     * 每单位包含的请求数量，插入与提取计划均固定为 1
-     */
-    public long unit()
-    {
-        return unit;
-    }
-
-    /**
-     * 最多处理的请求数量，负数表示不限
+     * 单次操作流经本条规则的最多处理数量，负数表示不限
      */
     public long limit()
     {

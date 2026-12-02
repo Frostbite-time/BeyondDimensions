@@ -8,16 +8,18 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
  * <p>
  * 提取不分份：模拟给出 n 个时，同样状态下不超过 n 个的实际提取总能足量交出
  * <pre>{@code
- * ExtractPlan.reject()                          // 不给
- * ExtractPlan.allow().limit(request.stored(request.key()) - 1000) // 保留 1000 个
- * ExtractPlan.allow().take(energy, 10)          // 每取出一个扣 10 能量，不够就不给
+ * ExtractPlan.reject()                 // 不给
+ * ExtractPlan.allow().keepAtLeast(1000) // 网络中至少保留 1000 个
+ * ExtractPlan.allow().take(energy, 10) // 每取出一个扣 10 能量，不够就不给
  * }</pre>
  */
 public final class ExtractPlan extends StoragePlan
 {
+    private long minRemaining = 0L;
+
     private ExtractPlan(boolean rejected)
     {
-        super(rejected, 1L);
+        super(rejected);
     }
 
     /**
@@ -46,11 +48,21 @@ public final class ExtractPlan extends StoragePlan
     }
 
     /**
-     * 最多交出 max 个，负数按 0 处理
+     * 单次操作流经本条规则最多交出 max 个，负数按 0 处理；多次调用取更小者
      */
     public ExtractPlan limit(long max)
     {
         setLimit(max);
+        return this;
+    }
+
+    /**
+     * 声明本次操作结束后，网络中该资源至少保留 min 个（负数按 0 处理）；多次调用取更大者。
+     * 约束作用于整次操作对该资源的全部扣除，而非仅流经本条规则的部分。
+     */
+    public ExtractPlan keepAtLeast(long min)
+    {
+        this.minRemaining = Math.max(this.minRemaining, Math.max(0L, min));
         return this;
     }
 
@@ -61,5 +73,13 @@ public final class ExtractPlan extends StoragePlan
     {
         addEffect(effect);
         return this;
+    }
+
+    /**
+     * 该资源声明的最低保留数量
+     */
+    public long minRemaining()
+    {
+        return minRemaining;
     }
 }
