@@ -72,17 +72,18 @@ public class ItemHandlerWrapper implements IStackHandlerWrapper<ItemStack>
     @Override
     public long extract(ItemStack stack, boolean sim)
     {
+        if (stack.isEmpty()) return 0;
+        int remaining = stack.getCount();
         int currentNum = 0;
-        //遍历每个对应槽位进行提取
-        //最后返回实际提取的副本
+        // 遍历每个对应槽位进行提取，不修改入参 stack
         for (int i = 0; i < getSlots(); i++)
         {
             if (ItemStack.isSameItemSameComponents(itemHandler.getStackInSlot(i), stack))
             {
-                int extracting = itemHandler.extractItem(i, stack.getCount(), sim).getCount();
-                stack.shrink(extracting);
+                int extracting = itemHandler.extractItem(i, remaining, sim).getCount();
+                remaining -= extracting;
                 currentNum += extracting;
-                if (stack.isEmpty())
+                if (remaining <= 0)
                     break;
             }
         }

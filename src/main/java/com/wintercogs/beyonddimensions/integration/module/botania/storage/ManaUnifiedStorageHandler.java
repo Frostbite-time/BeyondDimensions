@@ -66,7 +66,8 @@ public class ManaUnifiedStorageHandler implements ManaCollector, ManaPool, ManaS
     {
         // 尽可能轻量的方式来检查
         long currentMana = getActualCurrentMana();
-        return currentMana >= storage.getSlotCapacity(0) || (currentMana < storage.getSlotCapacity(0) && storage.isFullSlotsSize());
+        if (currentMana >= storage.getSlotCapacity()) return true;
+        return currentMana == 0L && !storage.hasStack(ManaStackKey.INSTANCE) && storage.isFullSlotsSize();
     }
 
     @Override
