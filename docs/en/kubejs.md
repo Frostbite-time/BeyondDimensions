@@ -11,6 +11,7 @@ and customize [storage rules](storage-rules.md). These scripts usually go in `ku
 | --- | --- |
 | `DimensionsNet` | Networks: find a player's network, create one. See [Networks and storage](networks.md) |
 | `UnifiedStorage` | The storage of a network |
+| `Tx` | Storage transaction handle (`Tx.commitVoid` / `Tx.commit` / `Tx.simulate`) |
 | `ItemStackKey`, `FluidStackKey`, `EnergyStackKey` | Resource keys |
 | `KeyAmount` | A key with an amount, returned by `insert` and `extract` |
 | `UnifiedStorageRules`, `InsertPlan`, `ExtractPlan` | [Storage rules](storage-rules.md) |
@@ -37,13 +38,13 @@ NativeEvents.onEvent(NetCreated, event => {
   const storage = event.getNet().getUnifiedStorage()
   storage.setSlotMaxSize(64)
   storage.setSlotCapacity(100000)
-  storage.insert(new ItemStackKey(Item.of('minecraft:bread')), 32, false)
+  Tx.commitVoid(tx => storage.insert(new ItemStackKey(Item.of('minecraft:bread')), 32, tx))
 })
 ```
 
 ## Upgrades
 
-`slotMaxSize` and `slotCapacity` read the current limits:
+`getSlotMaxSize()` and `getSlotCapacity()` read the current limits:
 
 ```js
 // A Nether Star adds 64 kinds and ten times the amount to the player's primary network
@@ -51,8 +52,8 @@ ItemEvents.rightClicked('minecraft:nether_star', event => {
   const net = DimensionsNet.getPrimaryNetFromPlayer(event.player)
   if (net == null) return
   const storage = net.getUnifiedStorage()
-  storage.setSlotMaxSize(storage.slotMaxSize + 64)
-  storage.setSlotCapacity(storage.slotCapacity * 10)
+  storage.setSlotMaxSize(storage.getSlotMaxSize() + 64)
+  storage.setSlotCapacity(storage.getSlotCapacity() * 10)
   event.item.shrink(1)
 })
 ```

@@ -234,7 +234,7 @@ class UnifiedStorageRulesTxTest
                 req -> InsertPlan.store().limit(12L));
         // energy 至少保留 1000 -> 可扣 50 -> 最多 5 个 A；受 shared 上限收紧到 3 个 A
         addExtractRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "chain_energy_reserve"), energy,
-                req -> ExtractPlan.allow().keepAtLeast(1000L));
+                req -> ExtractPlan.allow().keepAtLeast(req.key(), 1000L));
 
         KeyAmount simLeft = Tx.simulate(tx -> storage.insert(a, 10L, tx));
         assertEquals(7L, simLeft.amount());
@@ -321,10 +321,10 @@ class UnifiedStorageRulesTxTest
                 req -> InsertPlan.store().add(e, 1L));
         // 规则 2：声明 e 的最终存量上限为 100（应约束整次操作对 e 的总写入 2k，而非仅流经规则 2 的 1k）
         addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "redline_cap"), e,
-                req -> InsertPlan.store().capStored(100L));
+                req -> InsertPlan.store().capStored(req.key(), 100L));
         // 提取保底 95：即使存在先加后减的规则，也不能借本批增量凑保底
         addExtractRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "redline_floor"), e,
-                req -> ExtractPlan.allow().keepAtLeast(95L));
+                req -> ExtractPlan.allow().keepAtLeast(req.key(), 95L));
 
         UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
         Tx.commitVoid(tx -> storage.setAmountByKey(e, 90L, tx));
@@ -368,7 +368,7 @@ class UnifiedStorageRulesTxTest
         addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "bidir_insert"), x,
                 req -> InsertPlan.store().add(x, 1L).take(x, 1L));
         addExtractRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "bidir_keep"), x,
-                req -> ExtractPlan.allow().keepAtLeast(1000L));
+                req -> ExtractPlan.allow().keepAtLeast(req.key(), 1000L));
 
         UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
         Tx.commitVoid(tx -> storage.setAmountByKey(x, 995L, tx));
@@ -409,5 +409,103 @@ class UnifiedStorageRulesTxTest
 
         assertTrue(empty.isEmpty());
         assertEquals(0L, empty.getAmountByKey(a));
+    }
+
+    @Test
+    void overSlotMaxSizeStillAllowsInsertingExistingKeyThroughRules()
+    {
+        TestStackKey a = TestStackKey.of("over_a");
+        TestStackKey b = TestStackKey.of("over_b");
+        TestStackKey c = TestStackKey.of("over_c");
+        TestStackKey d = TestStackKey.of("over_d");
+
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "over_allow_a"), a,
+                req -> InsertPlan.store());
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "over_allow_d"), d,
+                req -> InsertPlan.store());
+
+        UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
+        storage.setSlotMaxSize(2);
+        // 模拟合网或无限制直写后，当前种类数 3 > slotMaxSize 2
+        storage.setAmountByKey(a, 10L, false);
+        storage.setAmountByKey(b, 10L, false);
+        storage.setAmountByKey(c, 10L, false);
+        assertEquals(3, storage.getSlots());
+
+        // 已存在键 a 经规则存入应放行（newKeyCount == 0）
+        KeyAmount leftA = Tx.commit(tx -> storage.insert(a, 5L, tx));
+        assertEquals(0L, leftA.amount());
+        assertEquals(15L, storage.getAmountByKey(a));
+
+        // 不存在的新键 d 经规则存入仍应被 slotMaxSize 拒收
+        KeyAmount leftD = Tx.commit(tx -> storage.insert(d, 5L, tx));
+        assertEquals(5L, leftD.amount());
+        assertFalse(storage.hasStack(d));
+    }
+
+    @Test
+    void mutatingConfigDuringRulePlanIsRejectedCleanly()
+    {
+        UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
+        TestStackKey badCap = TestStackKey.of("bad_cap");
+        TestStackKey badMax = TestStackKey.of("bad_max");
+
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "illegal_cap"), badCap, req -> {
+            storage.setSlotCapacity(10L);
+            return InsertPlan.store();
+        });
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "illegal_max"), badMax, req -> {
+            storage.setSlotMaxSize(1);
+            return InsertPlan.store();
+        });
+
+        assertEquals(5L, Tx.commit(tx -> storage.insert(badCap, 5L, tx)).amount());
+        assertEquals(5L, Tx.commit(tx -> storage.insert(badMax, 5L, tx)).amount());
+        assertEquals(Long.MAX_VALUE, storage.getSlotCapacity());
+        assertEquals(Integer.MAX_VALUE, storage.getSlotMaxSize());
+    }
+
+    @Test
+    void capStoredAndKeepAtLeastCanTargetConvertOutputsAndTakeCostsDirectly()
+    {
+        TestStackKey bucket = TestStackKey.of("cap_water_bucket");
+        TestStackKey water = TestStackKey.of("cap_water");
+        TestStackKey emptyBucket = TestStackKey.of("cap_empty_bucket");
+        TestStackKey item = TestStackKey.of("keep_item");
+        TestStackKey energy = TestStackKey.of("keep_energy");
+
+        // 转换规则直接限制产物 water 最多存到 3500，同时不限制直接存入 water
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "unpack_bucket_capped"), bucket,
+                req -> InsertPlan.convert()
+                        .add(water, 1000L)
+                        .add(emptyBucket, 1L)
+                        .capStored(water, 3500L));
+        // 提取规则直接限制伴随扣料 energy 至少保留 500
+        addExtractRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "extract_keep_energy"), item,
+                req -> ExtractPlan.allow()
+                        .take(energy, 100L)
+                        .keepAtLeast(energy, 500L));
+
+        UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
+        Tx.commitVoid(tx -> {
+            storage.insert(water, 1000L, tx);
+            storage.insert(item, 10L, tx);
+            storage.insert(energy, 750L, tx);
+        });
+
+        // water 已有 1000，capStored(water, 3500) 余量 2500 -> 最多拆 2 个水桶（+2000 water, +2 emptyBucket）
+        KeyAmount bucketLeft = Tx.commit(tx -> storage.insert(bucket, 5L, tx));
+        assertEquals(3L, bucketLeft.amount());
+        assertEquals(3000L, storage.getAmountByKey(water));
+        assertEquals(2L, storage.getAmountByKey(emptyBucket));
+        // 直接存入 water 不受水桶规则的局部 capStored 限制
+        assertEquals(0L, Tx.commit(tx -> storage.insert(water, 5000L, tx)).amount());
+        assertEquals(8000L, storage.getAmountByKey(water));
+
+        // energy 已有 750，keepAtLeast(energy, 500) 可扣 250 -> 每提取 1 个 item 扣 100 -> 最多取 2 个 item
+        KeyAmount gotItem = Tx.commit(tx -> storage.extract(item, 5L, false, tx));
+        assertEquals(2L, gotItem.amount());
+        assertEquals(8L, storage.getAmountByKey(item));
+        assertEquals(550L, storage.getAmountByKey(energy));
     }
 }

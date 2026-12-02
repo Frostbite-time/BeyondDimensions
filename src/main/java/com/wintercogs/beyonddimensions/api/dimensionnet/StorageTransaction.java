@@ -370,9 +370,12 @@ final class StorageTransaction
 
         if (plan instanceof InsertPlan insertPlan)
         {
-            if (insertPlan.maxStored() >= 0L)
+            if (!insertPlan.maxStoredCaps().isEmpty())
             {
-                compiled.addMaxStoredCap(request.key(), insertPlan.maxStored());
+                for (var capEntry : insertPlan.maxStoredCaps().entrySet())
+                {
+                    compiled.addMaxStoredCap(capEntry.getKey(), capEntry.getValue());
+                }
             }
             if (insertPlan.keepsInput())
             {
@@ -382,9 +385,12 @@ final class StorageTransaction
         }
         else if (plan instanceof ExtractPlan extractPlan)
         {
-            if (extractPlan.minRemaining() > 0L)
+            if (!extractPlan.minRemainingFloors().isEmpty())
             {
-                compiled.addMinRemainingFloor(request.key(), extractPlan.minRemaining());
+                for (var floorEntry : extractPlan.minRemainingFloors().entrySet())
+                {
+                    compiled.addMinRemainingFloor(floorEntry.getKey(), floorEntry.getValue());
+                }
             }
             compiled.takeDirect(request.key(), mult);
             if (compiled.impossible) return;
@@ -472,7 +478,7 @@ final class StorageTransaction
                 k = Math.min(k, room / perUnit);
                 if (k <= 0L) return 0L;
             }
-            if (checkSlots && (long) storage.getSlots() + newKeyCount > maxSlots)
+            if (checkSlots && newKeyCount > 0 && (long) storage.getSlots() + newKeyCount > maxSlots)
             {
                 return 0L;
             }

@@ -32,7 +32,7 @@
 | `add(key, amount)` | 额外存入 `amount` 个 `key` |
 | `take(key, amount)` | 从网络扣除 `amount` 个 `key`；不足时减少接收的数量 |
 | `limit(max)` | 单次操作流经本条规则的请求资源最多接收 `max` 个 |
-| `capStored(max)` | 限制该资源在网络中的最终存量不超过 `max`（作用于整次操作对该资源的全部写入） |
+| `capStored(key, max)` | 限制 `key` 在网络中的最终存量不超过 `max`（作用于整次操作对 `key` 的全部写入，可用于限制输入本身或 `add` 产物） |
 | `onCommit((request, amount) -> ...)` | 操作提交后执行，`amount` 为实际接收的数量；模拟时不执行 |
 
 存入和取出计划的处理单位均固定为 1，不支持要求多个输入资源凑成一份的转换。
@@ -45,7 +45,7 @@
 | `ExtractPlan.allow()` | 按原样交出 |
 | `take(key, amount)` | 每交出一个，额外扣除 `amount` 个 `key`；不足时减少交出的数量 |
 | `limit(max)` | 单次操作流经本条规则最多交出 `max` 个 |
-| `keepAtLeast(min)` | 保证本次操作后网络中该资源至少保留 `min` 个（作用于整次操作对该资源的全部扣除） |
+| `keepAtLeast(key, min)` | 保证本次操作后网络中 `key` 至少保留 `min` 个（作用于整次操作对 `key` 的全部扣除，可用于保护交出物本身或 `take` 扣料） |
 | `onCommit((request, amount) -> ...)` | 操作提交后执行，`amount` 为实际交出的数量 |
 
 交出的始终是请求的那种资源。
@@ -76,7 +76,7 @@ UnifiedStorageRules.insert(ResourceLocation.fromNamespaceAndPath("examplemod", "
 // 网络中至少保留 1000 个圆石，不允许取出
 UnifiedStorageRules.extract(ResourceLocation.fromNamespaceAndPath("examplemod", "keep_cobblestone"),
         new ItemStackKey(new ItemStack(Items.COBBLESTONE)),
-        request -> ExtractPlan.allow().keepAtLeast(1000));
+        request -> ExtractPlan.allow().keepAtLeast(request.key(), 1000));
 
 // 拒收机械动力的所有资源
 UnifiedStorageRules.insertMatching(ResourceLocation.fromNamespaceAndPath("examplemod", "no_create"),
@@ -89,7 +89,7 @@ UnifiedStorageRules.insertMatching(ResourceLocation.fromNamespaceAndPath("exampl
 - 规则采用“先规划、后执行”模型：整条转换链都会在操作开始前的初始状态下展开，规划阶段只能读取状态，不能修改任何存储。对存储的修改写在计划中，其他副作用放在 `onCommit` 中。
 - 模拟和实际执行都会调用规则，相同状态下必须返回相同的计划（不要依赖随机数或非确定性状态），以保证同一状态下能处理 `n` 个时，任意 `0..n` 个请求都能足量处理。
 - 计划中存入或扣除的资源同样会经过规则；同一条转换链上每条规则最多生效一次，因此不会形成循环。
-- 限制网络库存上限或保底留存时，优先使用 `capStored(max)` 与 `keepAtLeast(min)`，它们作用于整次操作对该资源的全部写入或扣除。
+- 限制网络库存上限或保底留存时，优先使用 `capStored(key, max)` 与 `keepAtLeast(key, min)`，它们作用于整次操作对该资源的全部写入或扣除。
 - `matcher` 在每次存取时都会调用，应保持开销较低。针对单一资源的规则按资源直接查找，无需逐条判断。
 - 规则抛出异常时，本次存取不执行，错误写入日志，每条规则只记录一次。
 - 超越维度自身注册了一条存入规则 `beyonddimensions:uncompress_matter_ball`，用于拆开压缩物质球。如需替代它，将自己的规则注册在它之前。

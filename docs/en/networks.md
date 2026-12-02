@@ -26,24 +26,28 @@ A network knows its ID (`getId()`), name (`getNetworkName()`, `setCustomName(nam
 
 | Method | Does |
 | --- | --- |
-| `insert(key, amount, simulate)` | Stores up to `amount`; returns the rest, as the same resource |
-| `extract(key, amount, simulate)` | Takes up to `amount`; returns what was taken |
-| `extract(key, amount, simulate, true)` | The same, ignoring components: takes the variant the network holds most of |
-| `extractInto(key, amount, fuzzy, accepts, place)` | Takes only what the destination accepts, without putting anything back |
+| `insert(key, amount, tx)` | Stores up to `amount` in a transaction; returns the rest, as the same resource |
+| `extract(key, amount, tx)` | Takes up to `amount` in a transaction; returns what was taken |
+| `extract(key, amount, true, tx)` | The same, ignoring components: takes the variant the network holds most of |
 | `getStackByKey(key)` | How much of `key` the network holds |
 | `getStorage()` | Everything the network holds |
-| `setSlotCapacity(amount)`, `setSlotMaxSize(kinds)` | The limits; `slotCapacity` and `slotMaxSize` read them |
+| `setSlotCapacity(amount)`, `setSlotMaxSize(kinds)` | The limits; `getSlotCapacity()` and `getSlotMaxSize()` read them |
 
-Resources are named by keys, and amounts travel with them as `KeyAmount(key, amount)`:
+Resources are named by keys, and amounts travel with them as `KeyAmount(key, amount)`. Mutations run inside a `Tx`
+transaction (leaving the `try` block without `commit()` rolls back automatically):
 
 ```java
 DimensionsNet net = DimensionsNet.getPrimaryNetFromPlayer(player);
 if (net != null)
 {
     UnifiedStorage storage = net.getUnifiedStorage();
-    KeyAmount rest = storage.insert(new ItemStackKey(new ItemStack(Items.DIAMOND)), 64, false);
-    KeyAmount water = storage.extract(new FluidStackKey(new FluidStack(Fluids.WATER, 1)), 4000, false);
-    KeyAmount energy = storage.extract(EnergyStackKey.INSTANCE, 100_000, false);
+    try (Tx tx = Tx.openOrNested())
+    {
+        KeyAmount rest = storage.insert(new ItemStackKey(new ItemStack(Items.DIAMOND)), 64, tx);
+        KeyAmount water = storage.extract(new FluidStackKey(new FluidStack(Fluids.WATER, 1)), 4000, tx);
+        KeyAmount energy = storage.extract(EnergyStackKey.INSTANCE, 100_000, tx);
+        tx.commit();
+    }
 }
 ```
 
@@ -97,6 +101,6 @@ during mod construction; this one makes upgraded networks use 10 FE per tick:
 ```java
 NetTickTasks.register(ResourceLocation.fromNamespaceAndPath("examplemod", "upkeep"), net -> {
     if (net.getOrCreateData(UPGRADES.get()) > 0)
-        net.getUnifiedStorage().extract(EnergyStackKey.INSTANCE, 10, false, false);
+        Tx.commitVoid(tx -> net.getUnifiedStorage().extract(EnergyStackKey.INSTANCE, 10, false, tx));
 });
 ```

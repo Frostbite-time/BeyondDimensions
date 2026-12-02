@@ -22,24 +22,27 @@
 
 | 方法 | 作用 |
 | --- | --- |
-| `insert(key, amount, simulate)` | 存入至多 `amount` 个，返回未存入的部分（同一种资源） |
-| `extract(key, amount, simulate)` | 取出至多 `amount` 个，返回实际取出的部分 |
-| `extract(key, amount, simulate, true)` | 同上，但忽略组件：取出网络中数量最多的变体 |
-| `extractInto(key, amount, fuzzy, accepts, place)` | 只取出目标能接收的数量，无需取出后再放回 |
+| `insert(key, amount, tx)` | 在事务中存入至多 `amount` 个，返回未存入的部分（同一种资源） |
+| `extract(key, amount, tx)` | 在事务中取出至多 `amount` 个，返回实际取出的部分 |
+| `extract(key, amount, true, tx)` | 同上，但忽略组件：取出网络中数量最多的变体 |
 | `getStackByKey(key)` | 网络中 `key` 的数量 |
 | `getStorage()` | 网络中的全部资源 |
-| `setSlotCapacity(amount)`、`setSlotMaxSize(kinds)` | 设置上限；当前值通过 `slotCapacity`、`slotMaxSize` 读取 |
+| `setSlotCapacity(amount)`、`setSlotMaxSize(kinds)` | 设置上限；当前值通过 `getSlotCapacity()`、`getSlotMaxSize()` 读取 |
 
-资源以资源键表示，数量与资源键一起封装在 `KeyAmount(key, amount)` 中：
+资源以资源键表示，数量与资源键一起封装在 `KeyAmount(key, amount)` 中；存取通过 `Tx` 事务执行（不调用 `commit()` 则自动回滚）：
 
 ```java
 DimensionsNet net = DimensionsNet.getPrimaryNetFromPlayer(player);
 if (net != null)
 {
     UnifiedStorage storage = net.getUnifiedStorage();
-    KeyAmount rest = storage.insert(new ItemStackKey(new ItemStack(Items.DIAMOND)), 64, false);
-    KeyAmount water = storage.extract(new FluidStackKey(new FluidStack(Fluids.WATER, 1)), 4000, false);
-    KeyAmount energy = storage.extract(EnergyStackKey.INSTANCE, 100_000, false);
+    try (Tx tx = Tx.openOrNested())
+    {
+        KeyAmount rest = storage.insert(new ItemStackKey(new ItemStack(Items.DIAMOND)), 64, tx);
+        KeyAmount water = storage.extract(new FluidStackKey(new FluidStack(Fluids.WATER, 1)), 4000, tx);
+        KeyAmount energy = storage.extract(EnergyStackKey.INSTANCE, 100_000, tx);
+        tx.commit();
+    }
 }
 ```
 
@@ -87,6 +90,6 @@ net.updateData(UPGRADES.get(), count -> count + 1);
 ```java
 NetTickTasks.register(ResourceLocation.fromNamespaceAndPath("examplemod", "upkeep"), net -> {
     if (net.getOrCreateData(UPGRADES.get()) > 0)
-        net.getUnifiedStorage().extract(EnergyStackKey.INSTANCE, 10, false, false);
+        Tx.commitVoid(tx -> net.getUnifiedStorage().extract(EnergyStackKey.INSTANCE, 10, false, tx));
 });
 ```

@@ -2,21 +2,27 @@ package com.wintercogs.beyonddimensions.api.dimensionnet.rule;
 
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+
 /**
  * 插入规则的计划。请求的资源只由给出计划的这条规则决定；{@link #add}、{@link #take} 列出的资源会再经过规则，
  * 但同一条转换链上每条规则最多生效一次。
  * <p>
  * 转换单位固定为 1，避免缩小请求数量后因凑不满一份而被拒收。
  * <pre>{@code
- * InsertPlan.convert().add(emptyBucket, 1).add(water, 1000) // 每个水桶拆成空桶和一桶水
- * InsertPlan.store().take(energy, 10)                      // 照常存入，每个扣 10 能量，不够就不收
- * InsertPlan.store().capStored(10000)                      // 该资源在网络中最多存到 10000 个
+ * InsertPlan.convert().add(emptyBucket, 1).add(water, 1000)                  // 每个水桶拆成空桶和一桶水
+ * InsertPlan.store().take(energy, 10)                                        // 照常存入，每个扣 10 能量，不够就不收
+ * InsertPlan.store().capStored(request.key(), 10000)                         // 该资源在网络中最多存到 10000 个
+ * InsertPlan.convert().add(water, 1000).capStored(water, 100_000)            // 仅限制拆包产物水的最终存量上限
  * }</pre>
  */
 public final class InsertPlan extends StoragePlan
 {
     private final boolean keepsInput;
-    private long maxStored = -1L;
+    private Map<IStackKey<?>, Long> maxStoredCaps;
 
     private InsertPlan(boolean rejected, boolean keepsInput)
     {
@@ -84,13 +90,20 @@ public final class InsertPlan extends StoragePlan
     }
 
     /**
-     * 声明该资源在网络中的最终存量上限（负数按 0 处理）；多次调用取更小者。
+     * 声明 {@code key} 在网络中的最终存量上限（负数按 0 处理）；同一键多次调用取更小者。
      * 约束等价于将本次操作对该资源的有效容量收紧为 {@code min(slotCapacity, max)}，作用于整次操作对该资源的全部写入。
      */
-    public InsertPlan capStored(long max)
+    public InsertPlan capStored(IStackKey<?> key, long max)
     {
+        Objects.requireNonNull(key);
+        if (key.isEmpty())
+            throw new IllegalArgumentException("capStored requires a non-empty resource key");
         long clamped = Math.max(0L, max);
-        this.maxStored = (this.maxStored < 0L) ? clamped : Math.min(this.maxStored, clamped);
+        if (maxStoredCaps == null)
+        {
+            maxStoredCaps = new LinkedHashMap<>(2);
+        }
+        maxStoredCaps.merge(key, clamped, Math::min);
         return this;
     }
 
@@ -112,10 +125,10 @@ public final class InsertPlan extends StoragePlan
     }
 
     /**
-     * 该资源声明的最终存量上限，负数表示未限制
+     * 本计划声明的各资源最终存量上限
      */
-    public long maxStored()
+    public Map<IStackKey<?>, Long> maxStoredCaps()
     {
-        return maxStored;
+        return maxStoredCaps == null ? Collections.emptyMap() : Collections.unmodifiableMap(maxStoredCaps);
     }
 }

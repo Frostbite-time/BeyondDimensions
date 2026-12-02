@@ -35,7 +35,7 @@ The `add` and `take` amounts below apply to each individual input resource:
 | `add(key, amount)` | Also store `amount` of `key` |
 | `take(key, amount)` | Remove `amount` of `key` from the network; without enough, accept fewer input resources |
 | `limit(max)` | Accept at most `max` through this rule in a single operation |
-| `capStored(max)` | Cap the network's final stored amount of this resource at `max` across the whole operation |
+| `capStored(key, max)` | Cap the network's final stored amount of `key` at `max` across the whole operation (works for both the input key and any `add` output) |
 | `onCommit((request, amount) -> ...)` | Run once the operation is committed, with the amount accepted; not during simulation |
 
 Insert and extract plans both use a fixed input unit of 1. Conversions cannot require a group of multiple input resources.
@@ -48,7 +48,7 @@ Insert and extract plans both use a fixed input unit of 1. Conversions cannot re
 | `ExtractPlan.allow()` | Hand out the resource |
 | `take(key, amount)` | For each one handed out, also remove `amount` of `key`; without enough, hand out fewer |
 | `limit(max)` | Hand out at most `max` through this rule in a single operation |
-| `keepAtLeast(min)` | Keep at least `min` of this resource in the network after the whole operation |
+| `keepAtLeast(key, min)` | Keep at least `min` of `key` in the network after the whole operation (works for both the extracted key and any `take` cost) |
 | `onCommit((request, amount) -> ...)` | Run once committed, with the amount handed out |
 
 The network only ever hands out the resource that was asked for.
@@ -80,7 +80,7 @@ UnifiedStorageRules.insert(ResourceLocation.fromNamespaceAndPath("examplemod", "
 // The last 1,000 cobblestone stay in the network
 UnifiedStorageRules.extract(ResourceLocation.fromNamespaceAndPath("examplemod", "keep_cobblestone"),
         new ItemStackKey(new ItemStack(Items.COBBLESTONE)),
-        request -> ExtractPlan.allow().keepAtLeast(1000));
+        request -> ExtractPlan.allow().keepAtLeast(request.key(), 1000));
 
 // Nothing from Create goes into networks
 UnifiedStorageRules.insertMatching(ResourceLocation.fromNamespaceAndPath("examplemod", "no_create"),
@@ -97,7 +97,7 @@ UnifiedStorageRules.insertMatching(ResourceLocation.fromNamespaceAndPath("exampl
   randomness or non-deterministic state) so any smaller request `0..n` remains fully executable.
 - Resources a plan adds or takes pass through the rules too, but each rule applies at most once along the way, so a
   rule can't loop.
-- Prefer `capStored(max)` and `keepAtLeast(min)` for inventory caps and reserves so the constraint applies to the
+- Prefer `capStored(key, max)` and `keepAtLeast(key, min)` for inventory caps and reserves so the constraint applies to the
   operation's total additions or removals of that resource.
 - Matchers run for every insert or extract, so keep them cheap. Rules for one exact resource are looked up directly.
 - If a rule throws, the operation is refused and the error is logged, once per rule.

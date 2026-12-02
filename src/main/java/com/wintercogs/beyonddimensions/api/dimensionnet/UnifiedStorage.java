@@ -138,6 +138,34 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
     }
 
     @Override
+    public void setZeroPolicy(@NotNull ZeroPolicy policy)
+    {
+        checkNotPlanning();
+        super.setZeroPolicy(policy);
+    }
+
+    @Override
+    public void setSlotCapacity(long capacity)
+    {
+        checkNotPlanning();
+        super.setSlotCapacity(capacity);
+    }
+
+    @Override
+    public void setSlotMaxSize(int maxSize)
+    {
+        checkNotPlanning();
+        super.setSlotMaxSize(maxSize);
+    }
+
+    @Override
+    public void deserializeNBT(net.minecraft.core.HolderLookup.Provider provider, net.minecraft.nbt.CompoundTag tag)
+    {
+        checkNotPlanning();
+        super.deserializeNBT(provider, tag);
+    }
+
+    @Override
     public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         return insert(key, amount, (Predicate<IStackKey<?>>) null, tx);

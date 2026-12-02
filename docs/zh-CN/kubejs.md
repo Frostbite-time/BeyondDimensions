@@ -10,6 +10,7 @@
 | --- | --- |
 | `DimensionsNet` | 维度网络：查询玩家的网络、创建网络，见[网络与存储](networks.md) |
 | `UnifiedStorage` | 网络的统一存储 |
+| `Tx` | 存储事务句柄（`Tx.commitVoid` / `Tx.commit` / `Tx.simulate`） |
 | `ItemStackKey`、`FluidStackKey`、`EnergyStackKey` | 资源键 |
 | `KeyAmount` | 资源及其数量，`insert` 和 `extract` 的返回值 |
 | `UnifiedStorageRules`、`InsertPlan`、`ExtractPlan` | [存储规则](storage-rules.md) |
@@ -34,13 +35,13 @@ NativeEvents.onEvent(NetCreated, event => {
   const storage = event.getNet().getUnifiedStorage()
   storage.setSlotMaxSize(64)
   storage.setSlotCapacity(100000)
-  storage.insert(new ItemStackKey(Item.of('minecraft:bread')), 32, false)
+  Tx.commitVoid(tx => storage.insert(new ItemStackKey(Item.of('minecraft:bread')), 32, tx))
 })
 ```
 
 ## 升级
 
-`slotMaxSize` 和 `slotCapacity` 为网络当前的上限：
+`getSlotMaxSize()` 和 `getSlotCapacity()` 读取网络当前的上限：
 
 ```js
 // 右键下界之星：玩家主网络的种类上限增加 64，单种资源的上限乘以 10
@@ -48,8 +49,8 @@ ItemEvents.rightClicked('minecraft:nether_star', event => {
   const net = DimensionsNet.getPrimaryNetFromPlayer(event.player)
   if (net == null) return
   const storage = net.getUnifiedStorage()
-  storage.setSlotMaxSize(storage.slotMaxSize + 64)
-  storage.setSlotCapacity(storage.slotCapacity * 10)
+  storage.setSlotMaxSize(storage.getSlotMaxSize() + 64)
+  storage.setSlotCapacity(storage.getSlotCapacity() * 10)
   event.item.shrink(1)
 })
 ```
