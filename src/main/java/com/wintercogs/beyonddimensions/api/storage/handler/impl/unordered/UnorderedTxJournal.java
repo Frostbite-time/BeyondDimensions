@@ -66,7 +66,7 @@ final class UnorderedTxJournal implements TxParticipant
 
     boolean hasUncommittedChanges()
     {
-        return undoSize > 0;
+        return undoSize > 0 || structuralChangeUndoIndex >= 0;
     }
 
     void resetDirty()

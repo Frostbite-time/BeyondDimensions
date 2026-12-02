@@ -2,11 +2,6 @@ package com.wintercogs.beyonddimensions.api.dimensionnet.rule;
 
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
-
 /**
  * 提取规则的计划。交出的永远是网络里现成的请求资源，规则只决定给不给、最多给多少、每个额外扣什么；
  * 额外扣除的资源会再经过提取规则。
@@ -20,8 +15,6 @@ import java.util.Objects;
  */
 public final class ExtractPlan extends StoragePlan
 {
-    private Map<IStackKey<?>, Long> minRemainingFloors;
-
     private ExtractPlan(boolean rejected)
     {
         super(rejected);
@@ -67,17 +60,7 @@ public final class ExtractPlan extends StoragePlan
      */
     public ExtractPlan keepAtLeast(IStackKey<?> key, long min)
     {
-        Objects.requireNonNull(key);
-        if (key.isEmpty())
-            throw new IllegalArgumentException("keepAtLeast requires a non-empty resource key");
-        long clamped = Math.max(0L, min);
-        if (clamped == 0L)
-            return this;
-        if (minRemainingFloors == null)
-        {
-            minRemainingFloors = new LinkedHashMap<>(2);
-        }
-        minRemainingFloors.merge(key, clamped, Math::max);
+        addMinRemainingFloor(key, min);
         return this;
     }
 
@@ -88,13 +71,5 @@ public final class ExtractPlan extends StoragePlan
     {
         addEffect(effect);
         return this;
-    }
-
-    /**
-     * 本计划声明的各资源最低保留数量
-     */
-    public Map<IStackKey<?>, Long> minRemainingFloors()
-    {
-        return minRemainingFloors == null ? Collections.emptyMap() : Collections.unmodifiableMap(minRemainingFloors);
     }
 }

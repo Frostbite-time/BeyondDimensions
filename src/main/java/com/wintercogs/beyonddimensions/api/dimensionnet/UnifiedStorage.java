@@ -51,6 +51,18 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
             }
 
             @Override
+            public long getSlotCapacity()
+            {
+                return 0L;
+            }
+
+            @Override
+            public int getSlotMaxSize()
+            {
+                return 0;
+            }
+
+            @Override
             public long getSlotCapacity(int slot)
             {
                 return 0L;
@@ -60,6 +72,33 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
             public boolean isEmpty()
             {
                 return true;
+            }
+
+            @Override
+            public void setSlotCapacity(long capacity)
+            {
+            }
+
+            @Override
+            public void setSlotMaxSize(int maxSize)
+            {
+            }
+
+            @Override
+            public void setZeroPolicy(@NotNull ZeroPolicy policy)
+            {
+            }
+
+            @Override
+            public void deserializeNBT(net.minecraft.core.HolderLookup.Provider provider, net.minecraft.nbt.CompoundTag tag)
+            {
+            }
+
+            @Override
+            public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @Nullable Predicate<IStackKey<?>> admits, @NotNull TxContext tx)
+            {
+                Objects.requireNonNull(tx);
+                return new KeyAmount(Objects.requireNonNullElse(key, EmptyStackKey.INSTANCE), Math.max(0L, amount));
             }
 
             @Override
@@ -218,10 +257,10 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
     {
         Objects.requireNonNull(tx);
         checkNotPlanning();
-        if (key == null || amount <= 0L)
+        if (key == null || key.isEmpty() || amount <= 0L)
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         IStackKey<?> target = fuzzy ? mostAbundantVariant(key) : key;
-        if (target == null)
+        if (target == null || target.isEmpty())
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         if (net == null || !StorageTransaction.hasExtractRule(target))
             return super.extract(target, amount, false, tx);

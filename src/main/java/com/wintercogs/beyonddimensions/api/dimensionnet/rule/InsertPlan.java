@@ -108,6 +108,16 @@ public final class InsertPlan extends StoragePlan
     }
 
     /**
+     * 声明本次操作结束后，网络中 {@code key} 至少保留 {@code min} 个（负数按 0 处理）；同一键多次调用取更大者。
+     * 约束作用于整次操作对该资源的全部扣除，适合限制 {@link #take} 扣料的最低留存。
+     */
+    public InsertPlan keepAtLeast(IStackKey<?> key, long min)
+    {
+        addMinRemainingFloor(key, min);
+        return this;
+    }
+
+    /**
      * 提交后执行，参数为实际接收的数量
      */
     public InsertPlan onCommit(StorageEffect effect)

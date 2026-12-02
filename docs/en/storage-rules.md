@@ -36,6 +36,7 @@ The `add` and `take` amounts below apply to each individual input resource:
 | `take(key, amount)` | Remove `amount` of `key` from the network; without enough, accept fewer input resources |
 | `limit(max)` | Accept at most `max` through this rule in a single operation |
 | `capStored(key, max)` | Cap the network's final stored amount of `key` at `max` across the whole operation (works for both the input key and any `add` output) |
+| `keepAtLeast(key, min)` | Keep at least `min` of `key` in the network after the whole operation (works for any `take` cost) |
 | `onCommit((request, amount) -> ...)` | Run once the operation is committed, with the amount accepted; not during simulation |
 
 Insert and extract plans both use a fixed input unit of 1. Conversions cannot require a group of multiple input resources.

@@ -401,6 +401,12 @@ class UnifiedStorageRulesTxTest
         UnifiedStorage empty = UnifiedStorage.getEmpty();
         TestStackKey a = TestStackKey.of("empty_a");
 
+        empty.setSlotCapacity(1000L);
+        empty.setSlotMaxSize(100);
+        assertEquals(0L, empty.getSlotCapacity());
+        assertEquals(0, empty.getSlotMaxSize());
+
+        assertEquals(10L, Tx.commit(tx -> empty.insert(a, 10L, tx)).amount());
         assertEquals(0L, empty.setAmountByKey(a, 100L, false));
         assertEquals(0L, empty.setAmountByKey(a, 100L, true));
         assertEquals(0L, Tx.runLong(false, tx -> empty.setAmountByKey(a, 100L, tx)));
@@ -507,5 +513,14 @@ class UnifiedStorageRulesTxTest
         assertEquals(2L, gotItem.amount());
         assertEquals(8L, storage.getAmountByKey(item));
         assertEquals(550L, storage.getAmountByKey(energy));
+
+        // InsertPlan.keepAtLeast：存入 diamond 每颗扣 100 energy，且保留至少 400 energy -> 可扣 150 -> 最多存 1 颗
+        TestStackKey diamond = TestStackKey.of("keep_insert_diamond");
+        addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "insert_keep_energy"), diamond,
+                req -> InsertPlan.store().take(energy, 100L).keepAtLeast(energy, 400L));
+        KeyAmount diamondLeft = Tx.commit(tx -> storage.insert(diamond, 5L, tx));
+        assertEquals(4L, diamondLeft.amount());
+        assertEquals(1L, storage.getAmountByKey(diamond));
+        assertEquals(450L, storage.getAmountByKey(energy));
     }
 }

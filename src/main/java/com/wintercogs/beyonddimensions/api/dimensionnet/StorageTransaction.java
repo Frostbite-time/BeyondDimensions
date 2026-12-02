@@ -368,6 +368,14 @@ final class StorageTransaction
             if (compiled.impossible) return;
         }
 
+        if (!plan.minRemainingFloors().isEmpty())
+        {
+            for (var floorEntry : plan.minRemainingFloors().entrySet())
+            {
+                compiled.addMinRemainingFloor(floorEntry.getKey(), floorEntry.getValue());
+            }
+        }
+
         if (plan instanceof InsertPlan insertPlan)
         {
             if (!insertPlan.maxStoredCaps().isEmpty())
@@ -383,15 +391,8 @@ final class StorageTransaction
                 if (compiled.impossible) return;
             }
         }
-        else if (plan instanceof ExtractPlan extractPlan)
+        else if (plan instanceof ExtractPlan)
         {
-            if (!extractPlan.minRemainingFloors().isEmpty())
-            {
-                for (var floorEntry : extractPlan.minRemainingFloors().entrySet())
-                {
-                    compiled.addMinRemainingFloor(floorEntry.getKey(), floorEntry.getValue());
-                }
-            }
             compiled.takeDirect(request.key(), mult);
             if (compiled.impossible) return;
         }

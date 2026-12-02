@@ -33,6 +33,7 @@
 | `take(key, amount)` | 从网络扣除 `amount` 个 `key`；不足时减少接收的数量 |
 | `limit(max)` | 单次操作流经本条规则的请求资源最多接收 `max` 个 |
 | `capStored(key, max)` | 限制 `key` 在网络中的最终存量不超过 `max`（作用于整次操作对 `key` 的全部写入，可用于限制输入本身或 `add` 产物） |
+| `keepAtLeast(key, min)` | 保证本次操作后网络中 `key` 至少保留 `min` 个（作用于整次操作对 `key` 的全部扣除，可用于保护 `take` 扣料） |
 | `onCommit((request, amount) -> ...)` | 操作提交后执行，`amount` 为实际接收的数量；模拟时不执行 |
 
 存入和取出计划的处理单位均固定为 1，不支持要求多个输入资源凑成一份的转换。

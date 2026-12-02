@@ -205,7 +205,7 @@ public class StackHandler implements IStackHandler
     @Override
     public @NotNull KeyAmount getStackByKey(IStackKey<?> key)
     {
-        if (key == null || key == EmptyStackKey.INSTANCE) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+        if (key == null || key.isEmpty()) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         SlotBucket b = table.getBucketRaw(key);
         if (b == null || b.size() == 0) return new KeyAmount(key, 0L);
         return new KeyAmount(key, table.amounts[b.get(0)]);
@@ -214,7 +214,7 @@ public class StackHandler implements IStackHandler
     @Override
     public boolean hasStack(IStackKey<?> key)
     {
-        if (key == null || key == EmptyStackKey.INSTANCE) return false;
+        if (key == null || key.isEmpty()) return false;
         SlotBucket b = table.getBucketRaw(key);
         return b != null && b.size() > 0;
     }
@@ -256,7 +256,7 @@ public class StackHandler implements IStackHandler
         Objects.requireNonNull(tx);
         if (slot < 0 || slot >= table.size) return;
 
-        IStackKey<?> normalizedKey = (key == null || key == EmptyStackKey.INSTANCE || amount <= 0L)
+        IStackKey<?> normalizedKey = (key == null || key.isEmpty() || amount <= 0L)
                 ? EmptyStackKey.INSTANCE : key;
         long clamped = (normalizedKey == EmptyStackKey.INSTANCE) ? 0L : Math.max(0L, amount);
 
@@ -278,7 +278,7 @@ public class StackHandler implements IStackHandler
         }
         if (slot < 0 || slot >= table.size) return;
 
-        IStackKey<?> normalizedKey = (key == null || key == EmptyStackKey.INSTANCE || amount <= 0L)
+        IStackKey<?> normalizedKey = (key == null || key.isEmpty() || amount <= 0L)
                 ? EmptyStackKey.INSTANCE : key;
         long clamped = (normalizedKey == EmptyStackKey.INSTANCE) ? 0L : Math.max(0L, amount);
 
@@ -298,7 +298,7 @@ public class StackHandler implements IStackHandler
     public @NotNull KeyAmount insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
-        if (key == null || key == EmptyStackKey.INSTANCE || amount <= 0L)
+        if (key == null || key.isEmpty() || amount <= 0L)
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         if (slot < 0 || slot >= table.size || !isStackValid(slot, key))
             return new KeyAmount(key, amount);
@@ -333,7 +333,7 @@ public class StackHandler implements IStackHandler
     public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
-        if (key == null || key == EmptyStackKey.INSTANCE || amount <= 0L)
+        if (key == null || key.isEmpty() || amount <= 0L)
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
 
         long left = amount;
@@ -411,8 +411,12 @@ public class StackHandler implements IStackHandler
     public @NotNull KeyAmount extract(IStackKey<?> key, long amount, boolean fuzzy, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
-        IStackKey<?> realKey = (fuzzy && key != null) ? table.mostAbundantVariant(key) : key;
-        if (realKey == null || realKey == EmptyStackKey.INSTANCE || amount <= 0L)
+        if (key == null || key.isEmpty() || amount <= 0L)
+        {
+            return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+        }
+        IStackKey<?> realKey = fuzzy ? table.mostAbundantVariant(key) : key;
+        if (realKey == null || realKey.isEmpty())
         {
             return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         }

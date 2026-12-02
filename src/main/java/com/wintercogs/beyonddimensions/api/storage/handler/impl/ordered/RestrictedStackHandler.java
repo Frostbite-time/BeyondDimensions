@@ -38,7 +38,7 @@ public class RestrictedStackHandler extends StackHandler
 
     private static KeyAmount refused(@Nullable IStackKey<?> key, long amount)
     {
-        return key == null || key == EmptyStackKey.INSTANCE || amount <= 0L
+        return key == null || key.isEmpty() || amount <= 0L
                 ? new KeyAmount(EmptyStackKey.INSTANCE, 0L)
                 : new KeyAmount(key, amount);
     }

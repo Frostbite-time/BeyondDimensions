@@ -96,7 +96,7 @@ final class OrderedSlotTable
 
     @Nullable Object getOutStackByKey(@Nullable IStackKey<?> key)
     {
-        if (key == null || key == EmptyStackKey.INSTANCE) return null;
+        if (key == null || key.isEmpty()) return null;
         Object cached = key2stackMap.get(key);
         if (cached == null)
         {
@@ -179,7 +179,7 @@ final class OrderedSlotTable
     {
         if (slot < 0 || slot >= size) return;
 
-        IStackKey<?> newKey = (key == null || key == EmptyStackKey.INSTANCE || amount <= 0L)
+        IStackKey<?> newKey = (key == null || key.isEmpty() || amount <= 0L)
                 ? EmptyStackKey.INSTANCE : key;
         long newAmount = (newKey == EmptyStackKey.INSTANCE) ? 0L : amount;
 
@@ -270,7 +270,7 @@ final class OrderedSlotTable
 
     private void evictCacheIfAbsent(IStackKey<?> key)
     {
-        if (key == null || key == EmptyStackKey.INSTANCE) return;
+        if (key == null || key.isEmpty()) return;
         SlotBucket kb = keyBuckets.get(key);
         if (kb == null || kb.size() == 0)
         {

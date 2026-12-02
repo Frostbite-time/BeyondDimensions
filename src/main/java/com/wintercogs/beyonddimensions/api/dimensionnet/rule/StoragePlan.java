@@ -5,7 +5,9 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -22,6 +24,7 @@ public abstract sealed class StoragePlan permits InsertPlan, ExtractPlan
 
     private final boolean rejected;
     private long limit = -1L;
+    private Map<IStackKey<?>, Long> minRemainingFloors;
     private final List<Change> changes = new ArrayList<>();
     private final List<StorageEffect> effects = new ArrayList<>();
 
@@ -44,6 +47,21 @@ public abstract sealed class StoragePlan permits InsertPlan, ExtractPlan
         limit = (limit < 0L) ? clamped : Math.min(limit, clamped);
     }
 
+    void addMinRemainingFloor(IStackKey<?> key, long min)
+    {
+        Objects.requireNonNull(key);
+        if (key.isEmpty())
+            throw new IllegalArgumentException("keepAtLeast requires a non-empty resource key");
+        long clamped = Math.max(0L, min);
+        if (clamped == 0L)
+            return;
+        if (minRemainingFloors == null)
+        {
+            minRemainingFloors = new LinkedHashMap<>(2);
+        }
+        minRemainingFloors.merge(key, clamped, Math::max);
+    }
+
     void addEffect(StorageEffect effect)
     {
         effects.add(Objects.requireNonNull(effect));
@@ -63,6 +81,14 @@ public abstract sealed class StoragePlan permits InsertPlan, ExtractPlan
     public long limit()
     {
         return limit;
+    }
+
+    /**
+     * 本计划声明的各资源最低保留数量
+     */
+    public Map<IStackKey<?>, Long> minRemainingFloors()
+    {
+        return minRemainingFloors == null ? Collections.emptyMap() : Collections.unmodifiableMap(minRemainingFloors);
     }
 
     /**

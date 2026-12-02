@@ -289,6 +289,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
 
     public long getAmountByKey(@Nullable IStackKey<?> key)
     {
+        if (key == null || key.isEmpty()) return 0L;
         Entry entry = table.getIndexed(key);
         return entry != null ? entry.amount : 0L;
     }
@@ -296,13 +297,14 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     @Override
     public @NotNull KeyAmount getStackByKey(IStackKey<?> key)
     {
-        if (key == null) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+        if (key == null || key.isEmpty()) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         return new KeyAmount(key, getAmountByKey(key));
     }
 
     @Override
     public boolean hasStack(IStackKey<?> key)
     {
+        if (key == null || key.isEmpty()) return false;
         Entry entry = table.getIndexed(key);
         if (entry == null) return false;
         return this.zeroPolicy == ZeroPolicy.KEEP_ZERO || entry.amount > 0L;
@@ -348,6 +350,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
 
     public Object getOutStackByKey(IStackKey<?> key)
     {
+        if (key == null || key.isEmpty()) return null;
         Entry entry = table.getIndexed(key);
         return entry != null ? entry.getOrCreateOutStack() : null;
     }
@@ -396,7 +399,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     public long setAmountByKey(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
-        if (key == null) return 0L;
+        if (key == null || key.isEmpty()) return 0L;
 
         Entry entry = table.getRaw(key);
         boolean existed = entry != null && entry.isIndexed();
@@ -454,7 +457,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         {
             throw new IllegalStateException("Cannot directly modify storage while it has uncommitted transactional mutations");
         }
-        if (key == null) return 0L;
+        if (key == null || key.isEmpty()) return 0L;
 
         Entry entry = table.getRaw(key);
         boolean existed = entry != null && entry.isIndexed();
@@ -564,7 +567,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             oldEntry.amount = 0L;
         }
 
-        if (newKey != null)
+        if (newKey != null && !newKey.isEmpty())
         {
             setAmountByKey(newKey, target, tx);
         }
@@ -588,10 +591,49 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             return;
         }
 
-        setAmountByKey(oldKey, 0L, notify);
-        if (newKey != null)
+        boolean hasNew = newKey != null && !newKey.isEmpty();
+        long oldPrev = getAmountByKey(oldKey);
+        boolean oldExisted = hasStack(oldKey);
+        long newPrev = hasNew ? getAmountByKey(newKey) : 0L;
+        boolean newExisted = hasNew && hasStack(newKey);
+
+        setAmountByKey(oldKey, 0L, false);
+        long newNow = hasNew ? setAmountByKey(newKey, target, false) : 0L;
+
+        if (!notify) return;
+
+        boolean oldNowExisted = hasStack(oldKey);
+        boolean newNowExisted = hasNew && hasStack(newKey);
+        boolean oldAmtChanged = oldPrev != 0L;
+        boolean newAmtChanged = hasNew && newNow != newPrev;
+        boolean anyPresenceChanged = (oldNowExisted != oldExisted) || (newNowExisted != newExisted);
+
+        if (oldAmtChanged || newAmtChanged)
         {
-            setAmountByKey(newKey, target, notify);
+            events.beginSuppressAny();
+            try
+            {
+                onChange();
+            }
+            finally
+            {
+                events.endSuppressAny();
+            }
+            if (events.hasDeltaListeners())
+            {
+                if (oldAmtChanged)
+                {
+                    fireDelta(oldKey, false, oldPrev, 0L);
+                }
+                if (newAmtChanged)
+                {
+                    fireDelta(newKey, newNow > newPrev, Math.abs(newNow - newPrev), newNow);
+                }
+            }
+        }
+        else if (anyPresenceChanged)
+        {
+            onChange();
         }
     }
 
@@ -605,7 +647,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
-        if (key == null) return new KeyAmount(EmptyStackKey.INSTANCE, Math.max(0L, amount));
+        if (key == null || key.isEmpty()) return new KeyAmount(Objects.requireNonNullElse(key, EmptyStackKey.INSTANCE), Math.max(0L, amount));
         long add = Math.max(0L, amount);
         if (add == 0L) return new KeyAmount(key, 0L);
 
@@ -653,11 +695,12 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     public @NotNull KeyAmount extract(IStackKey<?> key, long amount, boolean fuzzy, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
-        if (fuzzy && key != null)
+        if (key == null || key.isEmpty() || amount <= 0L) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+        if (fuzzy)
         {
             key = mostAbundantVariant(key);
         }
-        if (key == null || amount <= 0L) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+        if (key == null || key.isEmpty()) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         return extractByKey(key, amount, tx);
     }
 

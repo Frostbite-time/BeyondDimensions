@@ -633,4 +633,53 @@ class StorageCoreTxTest
         }
         assertEquals(500L, ordered.getAmountBySlot(0));
     }
+
+    @Test
+    void emptyKeyRejectedAndCrossKeyDirectReplaceNotifiesAtomically()
+    {
+        // 1) REMOVE_ON_ZERO 与 KEEP_ZERO 均拒绝将 EmptyStackKey 写入存储
+        UnorderedStackHandlerKeepZero keepZero = new UnorderedStackHandlerKeepZero(
+                AbstractUnorderedStackHandler.UiTimestampPolicy.NONE);
+        TestStackKey a = TestStackKey.of("cross_a");
+        TestStackKey b = TestStackKey.of("cross_b");
+        keepZero.setAmountByKey(a, 10L, false);
+        assertEquals(0L, keepZero.setAmountByKey(EmptyStackKey.INSTANCE, 10L, false));
+        assertEquals(0L, Tx.runLong(false, tx -> keepZero.setAmountByKey(EmptyStackKey.INSTANCE, 10L, tx)));
+        keepZero.setStackDirectly(0, EmptyStackKey.INSTANCE, 0L, false);
+        assertFalse(keepZero.hasStack(EmptyStackKey.INSTANCE));
+        assertEquals(1, keepZero.getSlots());
+
+        // 2) 非事务跨键替换：只触发 1 次 onChange，且首条 delta 触发时新键已经落盘（无半应用中间态）
+        AtomicInteger onChangeCount = new AtomicInteger();
+        List<String> deltas = new ArrayList<>();
+        UnorderedStackHandlerRemoveZero handler = new UnorderedStackHandlerRemoveZero(
+                AbstractUnorderedStackHandler.UiTimestampPolicy.NONE)
+        {
+            @Override
+            public void onChange()
+            {
+                onChangeCount.incrementAndGet();
+                super.onChange();
+            }
+        };
+        handler.setAmountByKey(a, 10L, false);
+        Object owner = new Object();
+        handler.subscribeDelta(owner, (k, ins, changed, nowAmt) -> {
+            assertEquals(25L, handler.getAmountByKey(b), "发出首条 delta 时新键应已完成落盘");
+            deltas.add((ins ? "+" : "-") + changed + "=>" + nowAmt + ":" + k);
+        });
+
+        handler.setStackDirectly(0, b, 25L, true);
+        assertEquals(1, onChangeCount.get());
+        assertEquals(List.of("-10=>0:" + a, "+25=>25:" + b), deltas);
+
+        // 3) 空存储执行 clearStorage(tx) 后同样拦截同事务内的非事务直写
+        UnorderedStackHandlerRemoveZero emptyHandler = new UnorderedStackHandlerRemoveZero(
+                AbstractUnorderedStackHandler.UiTimestampPolicy.NONE);
+        try (Tx tx = Tx.openRoot())
+        {
+            emptyHandler.clearStorage(tx);
+            assertThrows(IllegalStateException.class, () -> emptyHandler.setAmountByKey(a, 1L, false));
+        }
+    }
 }
