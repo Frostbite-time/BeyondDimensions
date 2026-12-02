@@ -1,10 +1,10 @@
 package com.wintercogs.beyonddimensions.common.item;
 
+import com.wintercogs.beyonddimensions.api.capability.helper.wrapper.ItemHandlerWrapper;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
-import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
 import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
@@ -20,12 +20,12 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.wrapper.PlayerInvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -91,114 +91,45 @@ public class NetRestockerItem extends BaseMachineItem
         FuzzyMode fuzzyMode = settings(stack).get(BDMachineSettings.FUZZY.get());
         ReceiveMode receiveMode = settings(stack).get(BDMachineSettings.RECEIVE.get());
 
+        IItemHandler handler;
+        boolean isPlayer = holder instanceof Player;
         if (holder instanceof Player player)
         {
-            Inventory inventory = player.getInventory();
-            boolean inventoryChanged = false;
-
-            for (int templateSlot = 0; templateSlot < capacity && templateSlot < templates.size(); templateSlot++)
-            {
-                KeyAmount template = templates.get(templateSlot);
-
-                ItemStack currentStack = getPlayerSlotStack(player, templateSlot);
-
-                if (receiveMode == ReceiveMode.OPEN
-                        && !currentStack.isEmpty()
-                        && canRecycle(currentStack)
-                        && !slotMatchesTemplate(currentStack, template, fuzzyMode))
-                {
-                    ItemStackKey currentKey = new ItemStackKey(currentStack);
-                    int count = currentStack.getCount();
-                    KeyAmount remainder = Tx.commit(tx -> storage.insert(currentKey, count, tx));
-                    int accepted = currentStack.getCount() - BDMath.clampLongToInt(remainder.amount());
-                    if (accepted > 0)
-                    {
-                        currentStack.shrink(accepted);
-                        setPlayerSlotStack(player, templateSlot, currentStack.isEmpty() ? ItemStack.EMPTY : currentStack);
-                        inventoryChanged = true;
-                        currentStack = getPlayerSlotStack(player, templateSlot);
-                    }
-                }
-
-                if (!(template.key() instanceof ItemStackKey targetKey) || template.isEmpty())
-                    continue;
-
-                if (currentStack.isEmpty() && !canPlaceInPlayerTemplateSlot(player, templateSlot, targetKey.getReadOnlyStack()))
-                    continue;
-
-                int targetCount = BDMath.clampLongToInt(targetKey.getVanillaMaxStackSize());
-                if (targetCount <= 0)
-                    continue;
-
-                int missing;
-                if (currentStack.isEmpty())
-                {
-                    missing = targetCount;
-                }
-                else if (ItemStack.isSameItemSameComponents(currentStack, targetKey.getReadOnlyStack()))
-                {
-                    missing = targetCount - currentStack.getCount();
-                }
-                else
-                {
-                    continue;
-                }
-
-                if (missing <= 0)
-                    continue;
-
-                ItemStack existing = currentStack;
-                int slot = templateSlot;
-                // 槽位已有物品时只补同一种，空槽才按模糊匹配挑变体
-                KeyAmount moved = ResourceTransfer.moveFromHandler(storage, targetKey, missing, existing.isEmpty() && fuzzyMode == FuzzyMode.ENABLE,
-                        offer -> playerSlotAccepts(player, slot, existing, offer),
-                        taken -> setPlayerSlotStack(player, slot, ((ItemStackKey) taken.key()).copyStackWithCount(existing.getCount() + taken.amount()))
-                                ? 0L : taken.amount());
-                if (!moved.isEmpty())
-                    inventoryChanged = true;
-            }
-
-            if (inventoryChanged)
-            {
-                inventory.setChanged();
-            }
+            handler = new PlayerInvWrapper(player.getInventory());
+        }
+        else if (holder instanceof LivingEntity living)
+        {
+            handler = living.getCapability(Capabilities.ItemHandler.ENTITY);
+            if (handler == null)
+                handler = living.getCapability(Capabilities.ItemHandler.ENTITY_AUTOMATION, null);
+            if (handler == null)
+                return;
+        }
+        else
+        {
             return;
         }
 
-        if (!(holder instanceof LivingEntity living))
-            return;
-
-        IItemHandler handler = living.getCapability(Capabilities.ItemHandler.ENTITY);
-        if (handler == null)
-            handler = living.getCapability(Capabilities.ItemHandler.ENTITY_AUTOMATION, null);
-        if (handler == null)
-            return;
-
-        for (int templateSlot = 0; templateSlot < Math.min(capacity, Math.min(templates.size(), handler.getSlots())); templateSlot++)
+        ItemHandlerWrapper wrapper = new ItemHandlerWrapper(handler);
+        int limit = Math.min(capacity, Math.min(templates.size(), handler.getSlots()));
+        for (int templateSlot = 0; templateSlot < limit; templateSlot++)
         {
+            int targetSlot = isPlayer ? toPlayerInvSlot(templateSlot) : templateSlot;
+            if (targetSlot < 0 || targetSlot >= handler.getSlots())
+                continue;
+
             KeyAmount template = templates.get(templateSlot);
-            ItemStack currentStack = handler.getStackInSlot(templateSlot);
+            ItemStack currentStack = handler.getStackInSlot(targetSlot);
 
             if (receiveMode == ReceiveMode.OPEN
                     && !currentStack.isEmpty()
                     && canRecycle(currentStack)
                     && !slotMatchesTemplate(currentStack, template, fuzzyMode))
             {
-                ItemStack simulatedExtract = handler.extractItem(templateSlot, currentStack.getCount(), true);
-                if (!simulatedExtract.isEmpty())
+                KeyAmount recycled = ResourceTransfer.move(wrapper, targetSlot, storage, new ItemStackKey(currentStack), currentStack.getCount());
+                if (!recycled.isEmpty())
                 {
-                    ItemStackKey currentKey = new ItemStackKey(simulatedExtract);
-                    int simCount = simulatedExtract.getCount();
-                    int accepted = BDMath.clampLongToInt(Tx.runLong(true, tx -> simCount - storage.insert(currentKey, simCount, tx).amount()));
-                    if (accepted > 0)
-                    {
-                        ItemStack extracted = handler.extractItem(templateSlot, accepted, false);
-                        if (!extracted.isEmpty())
-                        {
-                            Tx.commitVoid(tx -> storage.insert(new ItemStackKey(extracted), extracted.getCount(), tx));
-                            currentStack = handler.getStackInSlot(templateSlot);
-                        }
-                    }
+                    currentStack = handler.getStackInSlot(targetSlot);
                 }
             }
 
@@ -226,25 +157,31 @@ public class NetRestockerItem extends BaseMachineItem
             if (missing <= 0)
                 continue;
 
-            IItemHandler target = handler;
-            int slot = templateSlot;
             // 槽位已有物品时只补同一种，空槽才按模糊匹配挑变体
-            ResourceTransfer.moveFromHandler(storage, targetKey, missing, currentStack.isEmpty() && fuzzyMode == FuzzyMode.ENABLE,
-                    offer -> offer.key() instanceof ItemStackKey key
-                            ? offer.amount() - target.insertItem(slot, key.copyStackWithCount(offer.amount()), true).getCount() : 0L,
-                    taken -> target.insertItem(slot, ((ItemStackKey) taken.key()).copyStackWithCount(taken.amount()), false).getCount());
+            ResourceTransfer.move(storage, wrapper, targetSlot, targetKey, missing,
+                    currentStack.isEmpty() && fuzzyMode == FuzzyMode.ENABLE);
         }
     }
 
-    // 玩家槽位能收下多少：空槽要能放下这种物品，有物品时只收同一种，最多补到一组
-    private long playerSlotAccepts(Player player, int templateSlot, ItemStack existing, KeyAmount offer)
+    /**
+     * 将补货器模板槽位索引（0–26 主背包、27–35 快捷栏、36–39 头→脚、40 副手）
+     * 映射到 NeoForge {@link PlayerInvWrapper} 的槽位索引（0–8 快捷栏、9–35 主背包、36–39 脚→头、40 副手）。
+     */
+    private static int toPlayerInvSlot(int templateSlot)
     {
-        if (!(offer.key() instanceof ItemStackKey key))
-            return 0L;
-        ItemStack stack = key.getReadOnlyStack();
-        if (existing.isEmpty() ? !canPlaceInPlayerTemplateSlot(player, templateSlot, stack) : !ItemStack.isSameItemSameComponents(existing, stack))
-            return 0L;
-        return Math.min(offer.amount(), key.getVanillaMaxStackSize() - existing.getCount());
+        if (templateSlot < 27)
+            return templateSlot + 9;
+        if (templateSlot < 36)
+            return templateSlot - 27;
+        return switch (templateSlot)
+        {
+            case 36 -> 36 + EquipmentSlot.HEAD.getIndex();
+            case 37 -> 36 + EquipmentSlot.CHEST.getIndex();
+            case 38 -> 36 + EquipmentSlot.LEGS.getIndex();
+            case 39 -> 36 + EquipmentSlot.FEET.getIndex();
+            case 40 -> 40;
+            default -> -1;
+        };
     }
 
     private boolean slotMatchesTemplate(ItemStack stackInSlot, KeyAmount template, FuzzyMode fuzzyMode)
@@ -261,78 +198,6 @@ public class NetRestockerItem extends BaseMachineItem
     private boolean canRecycle(ItemStack stack)
     {
         return !(stack.getItem() instanceof NetRestockerItem);
-    }
-
-    private ItemStack getPlayerSlotStack(Player player, int templateSlot)
-    {
-        Inventory inventory = player.getInventory();
-        if (templateSlot < 27)
-            return inventory.getItem(templateSlot + 9);
-        if (templateSlot < 36)
-            return inventory.getItem(templateSlot - 27);
-
-        return switch (templateSlot)
-        {
-            case 36 -> player.getItemBySlot(EquipmentSlot.HEAD);
-            case 37 -> player.getItemBySlot(EquipmentSlot.CHEST);
-            case 38 -> player.getItemBySlot(EquipmentSlot.LEGS);
-            case 39 -> player.getItemBySlot(EquipmentSlot.FEET);
-            case 40 -> player.getItemBySlot(EquipmentSlot.OFFHAND);
-            default -> ItemStack.EMPTY;
-        };
-    }
-
-    private boolean setPlayerSlotStack(Player player, int templateSlot, ItemStack stack)
-    {
-        Inventory inventory = player.getInventory();
-        if (templateSlot < 27)
-        {
-            inventory.setItem(templateSlot + 9, stack);
-            return true;
-        }
-        if (templateSlot < 36)
-        {
-            inventory.setItem(templateSlot - 27, stack);
-            return true;
-        }
-
-        EquipmentSlot equipmentSlot = switch (templateSlot)
-        {
-            case 36 -> EquipmentSlot.HEAD;
-            case 37 -> EquipmentSlot.CHEST;
-            case 38 -> EquipmentSlot.LEGS;
-            case 39 -> EquipmentSlot.FEET;
-            case 40 -> EquipmentSlot.OFFHAND;
-            default -> null;
-        };
-
-        if (equipmentSlot == null)
-            return false;
-
-        if (!canPlaceInPlayerTemplateSlot(player, templateSlot, stack))
-            return false;
-
-        player.setItemSlot(equipmentSlot, stack);
-        return true;
-    }
-
-    private boolean canPlaceInPlayerTemplateSlot(Player player, int templateSlot, ItemStack stack)
-    {
-        if (templateSlot < 36)
-            return true;
-
-        if (stack.isEmpty())
-            return true;
-
-        return switch (templateSlot)
-        {
-            case 36 -> stack.canEquip(EquipmentSlot.HEAD, player);
-            case 37 -> stack.canEquip(EquipmentSlot.CHEST, player);
-            case 38 -> stack.canEquip(EquipmentSlot.LEGS, player);
-            case 39 -> stack.canEquip(EquipmentSlot.FEET, player);
-            case 40 -> true;
-            default -> false;
-        };
     }
 
     @Override

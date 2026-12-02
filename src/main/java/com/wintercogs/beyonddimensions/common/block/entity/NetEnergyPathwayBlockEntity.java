@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.common.block.entity;
 
 import com.wintercogs.beyonddimensions.api.capability.helper.unordered.EnergyUnifiedStorageHandler;
+import com.wintercogs.beyonddimensions.api.capability.helper.wrapper.EnergyHandlerWrapper;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
@@ -11,7 +12,6 @@ import com.wintercogs.beyonddimensions.common.machine.MachineSides;
 import com.wintercogs.beyonddimensions.common.machine.setting.PopMode;
 import com.wintercogs.beyonddimensions.common.machine.setting.SideMode;
 import com.wintercogs.beyonddimensions.common.menu.NetEnergyMenu;
-import com.wintercogs.beyonddimensions.util.BDMath;
 import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -133,10 +133,7 @@ public class NetEnergyPathwayBlockEntity extends BaseMachineBlockEntity implemen
                 IEnergyStorage otherStorage = level.getCapability(Capabilities.EnergyStorage.BLOCK, targetPos, dir.getOpposite());
                 if (otherStorage != null)
                 {
-                    // 先模拟网络能给多少、对方能收多少，再只取出收得下的能量
-                    ResourceTransfer.moveFromHandler(net.getUnifiedStorage(), EnergyStackKey.INSTANCE, Integer.MAX_VALUE, false,
-                            offer -> otherStorage.receiveEnergy(BDMath.clampLongToInt(offer.amount()), true),
-                            taken -> taken.amount() - otherStorage.receiveEnergy(BDMath.clampLongToInt(taken.amount()), false));
+                    ResourceTransfer.move(net.getUnifiedStorage(), new EnergyHandlerWrapper(otherStorage), 0, EnergyStackKey.INSTANCE, Integer.MAX_VALUE, false);
                 }
             }
         }

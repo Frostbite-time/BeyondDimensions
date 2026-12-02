@@ -293,6 +293,12 @@ public final class FluidStackKey implements IStackKey<FluidStack>
     }
 
     @Override
+    public long getMaxStackObjectAmount()
+    {
+        return isEmpty() ? 0L : Integer.MAX_VALUE;
+    }
+
+    @Override
     public long getVanillaMaxStackSize()
     {
         // 64桶一格

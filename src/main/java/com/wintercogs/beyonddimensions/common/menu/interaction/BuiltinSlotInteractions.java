@@ -26,6 +26,7 @@ import com.wintercogs.beyonddimensions.common.menu.widget.slot.ItemCapInteractio
 import com.wintercogs.beyonddimensions.util.BDMath;
 import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import com.wintercogs.beyonddimensions.util.XpUtil;
+import com.wintercogs.beyonddimensions.util.wrapper.VanillaSlotWrapper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
@@ -36,7 +37,6 @@ import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 import java.util.*;
 import java.util.function.Function;
-import java.util.function.ToLongFunction;
 import java.util.stream.IntStream;
 
 /**
@@ -307,21 +307,21 @@ public final class BuiltinSlotInteractions
         return done.moved();
     }
 
-    // 先模拟存储能给多少、容器能收多少，再只取出收得下的数量
+    // 先模拟容器能收多少，再取出并装入
     private static Round fillRound(SlotClick c, ItemStack single, IStackKey<?> key, long amount)
     {
         IStackHandlerWrapper<Object> handler = wrapper(single, key.getTypeId(), CapabilityHelper.ItemCapabilityMap.get(key.getTypeId()));
-        if (handler == null || handler.getSlots() <= 0)
+        if (handler == null || handler.getSlots() <= 0 || c.storage() == null)
             return new Round(0L, single);
-        KeyAmount moved = extractInto(c, key, amount,
-                offer -> offer.amount() - handler.insert(offer.key().copyStackWithCount(offer.amount()), true),
-                taken -> handler.insert(taken.key().copyStackWithCount(taken.amount()), false));
+        KeyAmount moved = ResourceTransfer.move(c.storage(), c.storageSlot(), handler, -1, key, amount, false);
         return new Round(moved.amount(), handler.getContainer().orElse(single));
     }
 
-    // 排出容器里第一份存储收得下的内容物：先模拟容器能倒出多少、存储能收下多少，再只倒出收得下的数量
+    // 排出容器里第一份存储收得下的内容物（S -> T 零重叠转移）
     private static Round drainRound(SlotClick c, ItemStack single, boolean all)
     {
+        if (c.storage() == null)
+            return new Round(0L, single);
         for (var entry : CapabilityHelper.ItemCapabilityMap.entrySet())
         {
             IStackHandlerWrapper<Object> handler = wrapper(single, entry.getKey(), entry.getValue());
@@ -333,13 +333,7 @@ public final class BuiltinSlotInteractions
                 if (contents == null || contents.isEmpty())
                     continue;
                 long amount = roundLimit(all ? Long.MAX_VALUE : Math.min(contents.amount(), contents.key().getVanillaMaxStackSize()));
-                int slot = index;
-                KeyAmount moved = ResourceTransfer.move(contents.key(), amount,
-                        (key, n, tx) -> new KeyAmount(key, handler.extract(slot, n, true)),
-                        (key, n, tx) -> new KeyAmount(key, handler.extract(slot, n, false)),
-                        (key, n, tx) -> new KeyAmount(key, n - handler.insert(slot, key.copyStackWithCount(n), false)),
-                        offer -> offer.amount() - Tx.simulate(tx -> c.insert(offer.key(), offer.amount(), tx)).amount(),
-                        taken -> Tx.commit(tx -> c.insert(taken.key(), taken.amount(), tx)).amount());
+                KeyAmount moved = ResourceTransfer.move(handler, index, c.storage(), c.storageSlot(), contents.key(), amount);
                 if (!moved.isEmpty())
                     return new Round(moved.amount(), handler.getContainer().orElse(single));
             }
@@ -418,15 +412,23 @@ public final class BuiltinSlotInteractions
             KeyAmount moved;
             if (target instanceof AbstractStackTypedSlot typed)
             {
-                moved = extractInto(c, moving.key(), moving.amount(),
-                        offer -> offer.amount() - Tx.simulate(tx -> typed.safeInsert(offer.key(), offer.amount(), tx)).amount(),
-                        taken -> Tx.commit(tx -> typed.safeInsert(taken.key(), taken.amount(), tx)).amount());
+                if (typed.isFake())
+                    continue;
+                if (c.storage() != null)
+                {
+                    int targetSlot = typed.isOrdered() ? typed.getSlotIndex() : -1;
+                    KeyAmount currentMoving = moving;
+                    moved = Tx.commit(tx -> ResourceTransfer.move(
+                            c.storage(), c.storageSlot(), typed.getStorage(), targetSlot, currentMoving.key(), currentMoving.amount(), false, tx));
+                }
+                else
+                {
+                    moved = new KeyAmount(moving.key(), 0L);
+                }
             }
-            else if (moving.key() instanceof ItemStackKey)
+            else if (moving.key() instanceof ItemStackKey && c.storage() != null)
             {
-                moved = extractInto(c, moving.key(), moving.amount(),
-                        offer -> offer.toStack() instanceof ItemStack stack ? accepts(target, stack) : 0L,
-                        taken -> taken.toStack() instanceof ItemStack stack ? target.safeInsert(stack).getCount() : taken.amount());
+                moved = ResourceTransfer.move(c.storage(), c.storageSlot(), new VanillaSlotWrapper(target), 0, moving.key(), moving.amount(), false);
             }
             else if (moving.key() instanceof FluidStackKey fluid && fluid.getSource().getBucket() != Items.AIR)
             {
@@ -441,12 +443,6 @@ public final class BuiltinSlotInteractions
             moving = new KeyAmount(moving.key(), moving.amount() - moved.amount());
         }
         c.typedSlot().setChanged();
-    }
-
-    // 从被点击的资源槽取出放进别处：先模拟能给多少、对方能收多少，再只取出收得下的数量
-    private static KeyAmount extractInto(SlotClick c, IStackKey<?> key, long amount, ToLongFunction<KeyAmount> accepts, ToLongFunction<KeyAmount> place)
-    {
-        return ResourceTransfer.move(key, amount, c::extract, c::extract, c::insert, accepts, place);
     }
 
     // 原版槽位没有模拟插入：先看槽位是否允许，再用容器的物品处理器模拟，返回能收下的数量

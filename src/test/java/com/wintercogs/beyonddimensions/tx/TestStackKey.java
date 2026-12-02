@@ -106,7 +106,25 @@ final class TestStackKey implements IStackKey<String>
     @Override
     public @Nullable KeyAmount fromStackObject(Object stack)
     {
-        return null;
+        if (!(stack instanceof String s) || s.isEmpty())
+            return null;
+        int colon = s.indexOf(':');
+        int cross = s.lastIndexOf('x');
+        if (colon <= 0 || cross <= colon + 1 || cross == s.length() - 1)
+            return null;
+        String g = s.substring(0, colon);
+        String v = s.substring(colon + 1, cross);
+        long count;
+        try
+        {
+            count = Long.parseLong(s.substring(cross + 1));
+        }
+        catch (NumberFormatException ex)
+        {
+            return null;
+        }
+        long max = (this.group.equals(g) && this.variant.equals(v)) ? this.maxStack : 64L;
+        return new KeyAmount(new TestStackKey(g, v, max), count);
     }
 
     @Override

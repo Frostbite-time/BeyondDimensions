@@ -159,11 +159,7 @@ public class NetPumpBlockEntity extends BaseMachineBlockEntity implements MenuPr
                             if (net != null)
                             {
                                 UnifiedStorage storage = net.getUnifiedStorage();
-                                int index = slot;
-                                // 先模拟对方能抽出多少、网络能收下多少，再只抽出收得下的数量
-                                ResourceTransfer.moveToHandler(storage, ka.key(), ka.amount(),
-                                        (key, n, simulate) -> new KeyAmount(key, stackHandlerWrapper.extract(index, n, simulate)),
-                                        (key, n, simulate) -> new KeyAmount(key, n - stackHandlerWrapper.insert(index, new KeyAmount(key, n).toStack(), simulate)));
+                                ResourceTransfer.move(stackHandlerWrapper, slot, storage, ka.key(), ka.amount());
                             }
                         }
                     }

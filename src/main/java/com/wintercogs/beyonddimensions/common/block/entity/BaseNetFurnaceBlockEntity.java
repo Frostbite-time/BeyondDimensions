@@ -395,7 +395,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                     if (!(filterStack.key() instanceof ItemStackKey filterItem) || filterItem.isEmpty()) continue;
 
                     int slot = inputSlot;
-                    Tx.commitVoid(tx -> ResourceTransfer.moveToSlot(
+                    Tx.commitVoid(tx -> ResourceTransfer.move(
                             storage, inputStorageSlots, slot, filterItem, filterItem.getVanillaMaxStackSize(), false, tx));
                 }
             }
@@ -485,7 +485,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                     if (!fuelStorageSlots.getStackBySlot(fuelSlot).isEmpty()) break; // 如果已经插入过则直接跳过
 
                     int slot = fuelSlot;
-                    Tx.commitVoid(tx -> ResourceTransfer.moveToSlot(
+                    Tx.commitVoid(tx -> ResourceTransfer.move(
                             storage, fuelStorageSlots, slot, filterStack.key(), filterStack.key().getVanillaMaxStackSize(), false, tx));
                 }
             }

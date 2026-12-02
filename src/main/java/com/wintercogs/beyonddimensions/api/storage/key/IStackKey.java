@@ -152,6 +152,18 @@ public interface IStackKey<T>
     T copyStackWithCount(long count);
 
     /**
+     * 单个具体堆叠对象 {@code T} 通过 {@link #copyStackWithCount(long)} 所能表示的最大数量上限。
+     * <p>
+     * 底层以 {@code int} 计数的堆叠（如物品、流体）应覆写返回 {@link Integer#MAX_VALUE}；
+     * 以 {@code long} 计数的堆叠（如能量、化学品）默认返回 {@link Long#MAX_VALUE}；空键返回 {@code 0}。
+     * 该值表示堆叠对象的编码上限，而非游戏内单格堆叠上限（后者见 {@link #getVanillaMaxStackSize()}）。
+     */
+    default long getMaxStackObjectAmount()
+    {
+        return isEmpty() ? 0L : Long.MAX_VALUE;
+    }
+
+    /**
      * 当前存储的堆叠，其在原版游戏的普通容器（如箱子）中，单个堆叠的最大容量应为多少？
      */
     long getVanillaMaxStackSize();

@@ -291,6 +291,12 @@ public final class ItemStackKey implements IStackKey<ItemStack>
     }
 
     @Override
+    public long getMaxStackObjectAmount()
+    {
+        return isEmpty() ? 0L : Integer.MAX_VALUE;
+    }
+
+    @Override
     public long getVanillaMaxStackSize()
     {
         // 此处已经判过AIR，如果不是，不可能继续往后走，故后续只要是isEmpty则证明需要重设

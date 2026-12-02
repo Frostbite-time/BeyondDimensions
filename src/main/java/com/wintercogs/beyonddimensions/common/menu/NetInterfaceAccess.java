@@ -148,7 +148,7 @@ public interface NetInterfaceAccess extends Machine
                 long missing = flag.key().getVanillaMaxStackSize() - currentAmount;
                 if (missing <= 0) continue;
                 // 格子里已有资源时只补同一种，空格子才按模糊匹配挑变体
-                KeyAmount moved = ResourceTransfer.moveToSlot(
+                KeyAmount moved = ResourceTransfer.move(
                         net.getUnifiedStorage(),
                         stackHandler,
                         i,
