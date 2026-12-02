@@ -90,14 +90,23 @@ public class XpExchangeItem extends NetedItem
         if (available.isEmpty())
             return 0;
 
-        // 先模拟能取出多少，只按整点 XP 取出，不足 1 XP 的零头留在库存里
+        // 乐观一次事务提取：整点对齐时直接提交（0 回滚）；仅被规则截断出零头时回滚再按整点量精确提取
         long requestedXp = Math.min((long) maxXp, available.amount() / conversionRate);
         if (requestedXp <= 0)
             return 0;
-        KeyAmount offer = Tx.simulate(tx -> extract(storage, key, slot, requestedXp * conversionRate, tx));
-        long gainedXp = Math.min(requestedXp, offer.amount() / conversionRate);
-        if (gainedXp <= 0)
-            return 0;
+        long gainedXp;
+        try (Tx tx = Tx.openOrNested())
+        {
+            KeyAmount first = extract(storage, key, slot, requestedXp * conversionRate, tx);
+            gainedXp = Math.min(requestedXp, first.amount() / conversionRate);
+            if (gainedXp <= 0L)
+                return 0;
+            if (first.amount() == gainedXp * conversionRate)
+            {
+                tx.commit();
+                return (int) gainedXp;
+            }
+        }
         KeyAmount extracted = Tx.commit(tx -> extract(storage, key, slot, gainedXp * conversionRate, tx));
         return (int) Math.min(gainedXp, extracted.amount() / conversionRate);
     }
@@ -145,29 +154,38 @@ public class XpExchangeItem extends NetedItem
 
         if (currentLevel > targetLevel)
         {
-            // 把多余的 XP 存成 XP流体
+            // 把多余的 XP 存成 XP 流体：整点对齐直接提交；部分接收出现零头时回滚并按整点量重新存入，避免吞掉不足 1 XP 的零头
             long needRemoveXp = XpUtil.xpExcessAbove(currentLevel, targetLevel);
             int toRemoveXp = BDMath.clampLongToInt(needRemoveXp);
-
-            long toInsertUnits = (long) toRemoveXp * conversionRate;
-            KeyAmount remaining = Tx.commit(tx -> storage.insert(
-                    new FluidStackKey(new FluidStack(canonicalXp, 1)),
-                    toInsertUnits,
-                    tx
-            ));
-
-            if (!remaining.isEmpty())
+            if (toRemoveXp > 0)
             {
-                // 有剩余，把这部分折算回 XP，不再扣玩家
-                int overflowXp = BDMath.clampLongToInt(remaining.amount() / conversionRate);
-                toRemoveXp -= overflowXp;
+                FluidStackKey xpKey = new FluidStackKey(new FluidStack(canonicalXp, 1));
+                long toInsertUnits = (long) toRemoveXp * conversionRate;
+                long acceptedXp;
+                boolean committed = false;
+                try (Tx tx = Tx.openOrNested())
+                {
+                    long acceptedUnits = toInsertUnits - storage.insert(xpKey, toInsertUnits, tx).amount();
+                    acceptedXp = Math.min(toRemoveXp, acceptedUnits / conversionRate);
+                    if (acceptedXp <= 0L)
+                        return;
+                    if (acceptedUnits == acceptedXp * conversionRate)
+                    {
+                        tx.commit();
+                        committed = true;
+                    }
+                }
+                if (!committed)
+                {
+                    long exactUnits = acceptedXp * conversionRate;
+                    long finalAccepted = exactUnits - Tx.commit(tx -> storage.insert(xpKey, exactUnits, tx)).amount();
+                    acceptedXp = Math.min(acceptedXp, finalAccepted / conversionRate);
+                }
+                if (acceptedXp > 0L)
+                {
+                    player.giveExperiencePoints(-(int) acceptedXp);
+                }
             }
-
-            if (toRemoveXp != 0)
-            {
-                player.giveExperiencePoints(-toRemoveXp);
-            }
-
         }
         else if (currentLevel < targetLevel)
         {

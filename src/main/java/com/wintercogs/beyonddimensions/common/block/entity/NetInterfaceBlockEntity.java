@@ -10,7 +10,6 @@ import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHan
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
-import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
 import com.wintercogs.beyonddimensions.api.util.CapCtx;
 import com.wintercogs.beyonddimensions.api.util.CommonHandler;
 import com.wintercogs.beyonddimensions.common.init.BDBlockEntities;
@@ -23,6 +22,7 @@ import com.wintercogs.beyonddimensions.common.machine.setting.PopMode;
 import com.wintercogs.beyonddimensions.common.menu.NetInterfaceAccess;
 import com.wintercogs.beyonddimensions.common.menu.NetInterfaceBaseMenu;
 import com.wintercogs.beyonddimensions.config.ServerConfigRuntime;
+import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -299,19 +299,12 @@ public class NetInterfaceBlockEntity extends BaseMachineBlockEntity implements M
                                 continue;
                             }
 
-                            KeyAmount current = stackHandler.getStackBySlot(i);
                             for (int slot = 0; slot < stackHandlerWrapper.getSlots(); slot++)
                             {
-                                long remainging = stackHandlerWrapper.insert(slot, current.toStack(), false);
-                                long extract = current.amount() - remainging;
-                                if (extract > 0)
-                                {
-                                    int idx = i;
-                                    Tx.commitVoid(tx -> stackHandler.extract(idx, extract, tx));
-                                    current = new KeyAmount(current.key(), current.amount() - extract);
-                                }
+                                KeyAmount current = stackHandler.getStackBySlot(i);
                                 if (current.isEmpty())
                                     break;
+                                ResourceTransfer.move(stackHandler, i, stackHandlerWrapper, slot, current.key(), current.amount(), false);
                             }
                         }
                     }

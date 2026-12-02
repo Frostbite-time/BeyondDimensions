@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.common.block.entity;
 
 import com.wintercogs.beyonddimensions.api.capability.helper.ordered.ItemStackTypedHandler;
+import com.wintercogs.beyonddimensions.api.capability.helper.wrapper.ItemHandlerWrapper;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.ordered.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
@@ -613,7 +614,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
         // 应用转移模式与弹出模式的设置
         // 优先弹出，再转移
 
-        ArrayList<IItemHandler> otherStorages = new ArrayList<>();
+        ArrayList<ItemHandlerWrapper> otherStorages = new ArrayList<>();
         if (popMode() == PopMode.OPEN) {
             for (Direction dir : Direction.values()) {
                 // 只送往允许输出的面
@@ -623,7 +624,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                 if (neighbor == null || neighbor instanceof NetedBlockEntity) continue;
 
                 IItemHandler otherStorage = level.getCapability(Capabilities.ItemHandler.BLOCK, targetPos, dir.getOpposite());
-                if (otherStorage != null) otherStorages.add(otherStorage);
+                if (otherStorage != null) otherStorages.add(new ItemHandlerWrapper(otherStorage));
             }
         }
 
@@ -637,36 +638,24 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             if (outputStack.isEmpty()) continue;
 
             // 弹出模式
-            for (IItemHandler otherStorage : otherStorages) {
+            for (ItemHandlerWrapper otherStorage : otherStorages) {
+                if (outputStorageSlots.getStackBySlot(outputSlot).isEmpty()) break;
                 for (int otherSlot = 0; otherSlot < otherStorage.getSlots(); otherSlot++) {
-                    try (Tx tx = Tx.openOrNested()) {
-                        KeyAmount extracted = outputStorageSlots.extract(outputSlot, outputStack.key().getVanillaMaxStackSize(), tx);
-                        if (extracted.isEmpty()) break;
-                        if (extracted.key() instanceof ItemStackKey extractedItemKey) {
-                            int remaining = otherStorage.insertItem(otherSlot, extractedItemKey.copyStackWithCount(extracted.amount()), false).getCount();
-                            if (remaining == extracted.amount()) {
-                                continue; // 未收下：不 commit 自动回滚
-                            }
-                            if (remaining > 0) {
-                                outputStorageSlots.insert(outputSlot, extracted.key(), remaining, tx);
-                            }
-                            tx.commit();
-                        }
-                    }
+                    KeyAmount cur = outputStorageSlots.getStackBySlot(outputSlot);
+                    if (cur.isEmpty()) break;
+                    ResourceTransfer.move(outputStorageSlots, outputSlot, otherStorage, otherSlot,
+                            cur.key(), cur.key().getVanillaMaxStackSize(), false);
                 }
             }
 
             // 转移至网络
             if (storage != null) {
-                int slot = outputSlot;
-                Tx.commitVoid(tx -> {
-                    KeyAmount cur = outputStorageSlots.getStackBySlot(slot);
-                    if (cur.isEmpty()) return;
-                    long accepted = cur.amount() - storage.insert(cur.key(), cur.amount(), tx).amount();
-                    if (accepted > 0) {
-                        outputStorageSlots.extract(slot, accepted, tx);
-                    }
-                });
+                KeyAmount cur = outputStorageSlots.getStackBySlot(outputSlot);
+                if (!cur.isEmpty()) {
+                    int slot = outputSlot;
+                    Tx.commitVoid(tx -> ResourceTransfer.move(
+                            outputStorageSlots, slot, storage, cur.key(), cur.amount(), false, tx));
+                }
             }
         }
 
@@ -676,36 +665,24 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             if (returnStack.isEmpty()) continue;
 
             // 弹出模式
-            for (IItemHandler otherStorage : otherStorages) {
+            for (ItemHandlerWrapper otherStorage : otherStorages) {
+                if (fuelReturnSlots.getStackBySlot(returnSlot).isEmpty()) break;
                 for (int otherSlot = 0; otherSlot < otherStorage.getSlots(); otherSlot++) {
-                    try (Tx tx = Tx.openOrNested()) {
-                        KeyAmount extracted = fuelReturnSlots.extract(returnSlot, returnStack.key().getVanillaMaxStackSize(), tx);
-                        if (extracted.isEmpty()) break;
-                        if (extracted.key() instanceof ItemStackKey extractedItemKey) {
-                            int remaining = otherStorage.insertItem(otherSlot, extractedItemKey.copyStackWithCount(extracted.amount()), false).getCount();
-                            if (remaining == extracted.amount()) {
-                                continue;
-                            }
-                            if (remaining > 0) {
-                                fuelReturnSlots.insert(returnSlot, extracted.key(), remaining, tx);
-                            }
-                            tx.commit();
-                        }
-                    }
+                    KeyAmount cur = fuelReturnSlots.getStackBySlot(returnSlot);
+                    if (cur.isEmpty()) break;
+                    ResourceTransfer.move(fuelReturnSlots, returnSlot, otherStorage, otherSlot,
+                            cur.key(), cur.key().getVanillaMaxStackSize(), false);
                 }
             }
 
             // 转移至网络
             if (storage != null) {
-                int slot = returnSlot;
-                Tx.commitVoid(tx -> {
-                    KeyAmount cur = fuelReturnSlots.getStackBySlot(slot);
-                    if (cur.isEmpty()) return;
-                    long accepted = cur.amount() - storage.insert(cur.key(), cur.amount(), tx).amount();
-                    if (accepted > 0) {
-                        fuelReturnSlots.extract(slot, accepted, tx);
-                    }
-                });
+                KeyAmount cur = fuelReturnSlots.getStackBySlot(returnSlot);
+                if (!cur.isEmpty()) {
+                    int slot = returnSlot;
+                    Tx.commitVoid(tx -> ResourceTransfer.move(
+                            fuelReturnSlots, slot, storage, cur.key(), cur.amount(), false, tx));
+                }
             }
         }
 
@@ -718,14 +695,8 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             if (storage == null || fuelFilterSlots.hasStack(fuelStack.key())) continue;
 
             int slot = fuelSlot;
-            Tx.commitVoid(tx -> {
-                KeyAmount cur = fuelStorageSlots.getStackBySlot(slot);
-                if (cur.isEmpty()) return;
-                long accepted = cur.amount() - storage.insert(cur.key(), cur.amount(), tx).amount();
-                if (accepted > 0) {
-                    fuelStorageSlots.extract(slot, accepted, tx);
-                }
-            });
+            Tx.commitVoid(tx -> ResourceTransfer.move(
+                    fuelStorageSlots, slot, storage, fuelStack.key(), fuelStack.amount(), false, tx));
         }
 
         // 自动收入开启时，将配方经验按经验交换棒的规则转换成经验流体。

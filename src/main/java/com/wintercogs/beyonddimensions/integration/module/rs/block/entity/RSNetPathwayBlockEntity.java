@@ -9,7 +9,6 @@ import com.wintercogs.beyonddimensions.common.block.entity.NetedBlockEntity;
 import com.wintercogs.beyonddimensions.integration.module.rs.RSHelper;
 import com.wintercogs.beyonddimensions.integration.module.rs.init.RSModuleBlockEntities;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,10 +21,6 @@ import java.util.Iterator;
 public class RSNetPathwayBlockEntity extends NetedBlockEntity
 {
 
-    /**
-     * ResourceKey -> 数量
-     */
-    private final Object2LongOpenHashMap<ResourceKey> counts = new Object2LongOpenHashMap<>();
     /**
      * ResourceKey -> 它在 all 中的下标
      */
@@ -61,7 +56,6 @@ public class RSNetPathwayBlockEntity extends NetedBlockEntity
         super(RSModuleBlockEntities.RS_NET_PATHWAY_BLOCK_ENTITY.get(), pos, blockState);
 
         index.defaultReturnValue(-1);
-        counts.defaultReturnValue(0L);
 
         ensureNetTaskRegistered();
     }
@@ -147,11 +141,11 @@ public class RSNetPathwayBlockEntity extends NetedBlockEntity
             return;
         }
 
-        // delta：O(1) 更新快照
+        // delta：O(1) 更新快照，直接消费事件提供的最新存量 newAmount，避免增量累加漂移
         unifiedDeltaSub = current.subscribeDeltaWeak(
                 this,
                 (be, type, insert, changedAmount, newAmount) -> RSHelper.fromIStackToRSKey(type)
-                        .ifPresent(key -> be.applyDelta(key, insert ? changedAmount : -changedAmount))
+                        .ifPresent(key -> be.applyDelta(key, newAmount))
         );
 
         // any：安排一次全量重建（在主线程执行）
@@ -192,49 +186,37 @@ public class RSNetPathwayBlockEntity extends NetedBlockEntity
 
     // ================= 快照维护（O(1) 增量） =================
 
-    private void applyDelta(ResourceKey key, long diff)
+    private void applyDelta(ResourceKey key, long newAmount)
     {
-        if (diff == 0) return;
-
-        long old = counts.getLong(key);
-        long now = old + diff;
-
-        if (now > 0)
+        int i = index.getInt(key);
+        if (newAmount > 0)
         {
-            counts.put(key, now);
-            int i = index.getInt(key);
             if (i >= 0)
             {
-                all.set(i, new ResourceAmount(key, now));
+                all.set(i, new ResourceAmount(key, newAmount));
             }
             else
             {
                 index.put(key, all.size());
-                all.add(new ResourceAmount(key, now));
+                all.add(new ResourceAmount(key, newAmount));
             }
         }
-        else
+        else if (i >= 0)
         {
-            counts.removeLong(key);
-            int i = index.getInt(key);
-            if (i >= 0)
+            int last = all.size() - 1;
+            if (i != last)
             {
-                int last = all.size() - 1;
-                if (i != last)
-                {
-                    ResourceAmount tail = all.get(last);
-                    all.set(i, tail);
-                    index.put(tail.resource(), i);
-                }
-                all.remove(last);
-                index.removeInt(key);
+                ResourceAmount tail = all.get(last);
+                all.set(i, tail);
+                index.put(tail.resource(), i);
             }
+            all.remove(last);
+            index.removeInt(key);
         }
     }
 
     private void clearSnapshot()
     {
-        counts.clear();
         index.clear();
         all.clear();
         lastFullBuildGt = getGameTimeSafe();
@@ -242,7 +224,6 @@ public class RSNetPathwayBlockEntity extends NetedBlockEntity
 
     private void fullRebuildSnapshot()
     {
-        counts.clear();
         index.clear();
         all.clear();
 
@@ -254,27 +235,15 @@ public class RSNetPathwayBlockEntity extends NetedBlockEntity
                 if (s == null || s.isEmpty()) continue;
 
                 RSHelper.fromIStackToRSKey(s.key()).ifPresent(k -> {
-                    long prev = counts.getLong(k);
-                    long now = prev + s.amount();
-                    if (prev == 0)
+                    int i = index.getInt(k);
+                    if (i < 0)
                     {
-                        counts.put(k, now);
                         index.put(k, all.size());
-                        all.add(new ResourceAmount(k, now));
+                        all.add(new ResourceAmount(k, s.amount()));
                     }
                     else
                     {
-                        counts.put(k, now);
-                        int i = index.getInt(k);
-                        if (i >= 0)
-                        {
-                            all.set(i, new ResourceAmount(k, now));
-                        }
-                        else
-                        {
-                            index.put(k, all.size());
-                            all.add(new ResourceAmount(k, now));
-                        }
+                        all.set(i, new ResourceAmount(k, all.get(i).amount() + s.amount()));
                     }
                 });
             }
