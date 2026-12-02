@@ -26,38 +26,39 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
     public int getSlots()
     {
         // 默认返回长度比实际大1，可以让其他模组不因为存储长度而无法插入物品
-        TypeBucket bucket = storage.getBucket(ItemStackKey.ID).orElse(null);
-        int size = bucket == null ? 0 : bucket.size();
+        int size = storage.getBucket(ItemStackKey.ID).map(TypeBucket::size).orElse(0);
         return storage.isFullSlotsSize() ? size : size + 1;
     }
 
     @Override
     public @NotNull ItemStack getStackInSlot(int slot)
     {
-        TypeBucket bucket = storage.getBucket(ItemStackKey.ID).orElse(null);
-        if (bucket == null || slot < 0 || slot >= bucket.size())
-        {
-            return ItemStack.EMPTY;
-        }
-        Object outStack = bucket.getOutStack(slot);
-        if (outStack instanceof ItemStack itemStack)
-        {
-            if (!itemStack.isEmpty())
-            {
-                itemStack.setCount(BDMath.clampLongToInt(bucket.getAmount(slot)));
-            }
-            return itemStack;
-        }
-        return ItemStack.EMPTY;
+        if (slot < 0) return ItemStack.EMPTY;
+        return storage.getBucket(ItemStackKey.ID)
+                .filter(bucket -> slot < bucket.size())
+                .map(bucket -> {
+                    if (bucket.getOutStack(slot) instanceof ItemStack itemStack)
+                    {
+                        if (!itemStack.isEmpty())
+                        {
+                            itemStack.setCount(BDMath.clampLongToInt(bucket.getAmount(slot)));
+                        }
+                        return itemStack;
+                    }
+                    return ItemStack.EMPTY;
+                })
+                .orElse(ItemStack.EMPTY);
     }
 
     @Override
     public void setStackInSlot(int slot, @NotNull ItemStack itemStack)
     {
         Tx.commitVoid(tx -> {
-            TypeBucket bucket = storage.getBucket(ItemStackKey.ID).orElse(null);
-            int bucketSize = bucket == null ? 0 : bucket.size();
-            IStackKey<?> oldKey = (slot >= 0 && slot < bucketSize) ? bucket.get(slot) : null;
+            var bucketOpt = storage.getBucket(ItemStackKey.ID);
+            int bucketSize = bucketOpt.map(TypeBucket::size).orElse(0);
+            IStackKey<?> oldKey = slot >= 0
+                    ? bucketOpt.filter(bucket -> slot < bucket.size()).map(bucket -> bucket.get(slot)).orElse(null)
+                    : null;
 
             IStackKey<?> newKey = itemStack.isEmpty() ? null : new ItemStackKey(itemStack);
             long newCount = itemStack.getCount();
@@ -100,22 +101,21 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
     @Override
     public @NotNull ItemStack extractItem(int slot, int count, boolean sim)
     {
-        if (count <= 0) return ItemStack.EMPTY;
-        TypeBucket bucket = storage.getBucket(ItemStackKey.ID).orElse(null);
-        if (bucket == null || slot < 0 || slot >= bucket.size())
-        {
-            return ItemStack.EMPTY;
-        }
-        IStackKey<?> key = bucket.get(slot);
-        KeyAmount extracted;
-        try (Tx tx = Tx.openOrNested())
-        {
-            extracted = storage.extract(key, count, false, tx);
-            if (!sim) tx.commit();
-        }
-        if (extracted.isEmpty()) return ItemStack.EMPTY;
-        Object outStack = extracted.toStack();
-        return (outStack instanceof ItemStack itemStack) ? itemStack : ItemStack.EMPTY;
+        if (count <= 0 || slot < 0) return ItemStack.EMPTY;
+        return storage.getBucket(ItemStackKey.ID)
+                .filter(bucket -> slot < bucket.size())
+                .map(bucket -> bucket.get(slot))
+                .map(key -> {
+                    KeyAmount extracted;
+                    try (Tx tx = Tx.openOrNested())
+                    {
+                        extracted = storage.extract(key, count, false, tx);
+                        if (!sim) tx.commit();
+                    }
+                    if (extracted.isEmpty()) return ItemStack.EMPTY;
+                    return extracted.toStack() instanceof ItemStack itemStack ? itemStack : ItemStack.EMPTY;
+                })
+                .orElse(ItemStack.EMPTY);
     }
 
     @Override

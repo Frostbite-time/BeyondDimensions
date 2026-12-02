@@ -2,7 +2,6 @@ package com.wintercogs.beyonddimensions.api.capability.helper.unordered;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.TypeBucket;
-import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.tx.Tx;
@@ -23,29 +22,28 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
     @Override
     public int getTanks()
     {
-        TypeBucket bucket = storage.getBucket(FluidStackKey.ID).orElse(null);
-        int size = bucket == null ? 0 : bucket.size();
+        int size = storage.getBucket(FluidStackKey.ID).map(TypeBucket::size).orElse(0);
         return storage.isFullSlotsSize() ? size : size + 1;
     }
 
     @Override
     public @NotNull FluidStack getFluidInTank(int slot)
     {
-        TypeBucket bucket = storage.getBucket(FluidStackKey.ID).orElse(null);
-        if (bucket == null || slot < 0 || slot >= bucket.size())
-        {
-            return FluidStack.EMPTY;
-        }
-        Object outStack = bucket.getOutStack(slot);
-        if (outStack instanceof FluidStack fluidStack)
-        {
-            if (!fluidStack.isEmpty())
-            {
-                fluidStack.setAmount(BDMath.clampLongToInt(bucket.getAmount(slot)));
-            }
-            return fluidStack;
-        }
-        return FluidStack.EMPTY;
+        if (slot < 0) return FluidStack.EMPTY;
+        return storage.getBucket(FluidStackKey.ID)
+                .filter(bucket -> slot < bucket.size())
+                .map(bucket -> {
+                    if (bucket.getOutStack(slot) instanceof FluidStack fluidStack)
+                    {
+                        if (!fluidStack.isEmpty())
+                        {
+                            fluidStack.setAmount(BDMath.clampLongToInt(bucket.getAmount(slot)));
+                        }
+                        return fluidStack;
+                    }
+                    return FluidStack.EMPTY;
+                })
+                .orElse(FluidStack.EMPTY);
     }
 
     @Override
@@ -93,17 +91,19 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
     public @NotNull FluidStack drain(int count, FluidAction fluidAction)
     {
         if (count <= 0) return FluidStack.EMPTY;
-        TypeBucket bucket = storage.getBucket(FluidStackKey.ID).orElse(null);
-        if (bucket == null || bucket.size() == 0) return FluidStack.EMPTY;
-        IStackKey<?> key = bucket.get(0);
-        KeyAmount extracted;
-        try (Tx tx = Tx.openOrNested())
-        {
-            extracted = storage.extract(key, count, false, tx);
-            if (!fluidAction.simulate()) tx.commit();
-        }
-        if (extracted.isEmpty()) return FluidStack.EMPTY;
-        Object out = extracted.toStack();
-        return (out instanceof FluidStack result) ? result : FluidStack.EMPTY;
+        return storage.getBucket(FluidStackKey.ID)
+                .filter(bucket -> bucket.size() > 0)
+                .map(bucket -> bucket.get(0))
+                .map(key -> {
+                    KeyAmount extracted;
+                    try (Tx tx = Tx.openOrNested())
+                    {
+                        extracted = storage.extract(key, count, false, tx);
+                        if (!fluidAction.simulate()) tx.commit();
+                    }
+                    if (extracted.isEmpty()) return FluidStack.EMPTY;
+                    return extracted.toStack() instanceof FluidStack result ? result : FluidStack.EMPTY;
+                })
+                .orElse(FluidStack.EMPTY);
     }
 }

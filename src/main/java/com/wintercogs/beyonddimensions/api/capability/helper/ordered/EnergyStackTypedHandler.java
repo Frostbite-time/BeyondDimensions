@@ -44,43 +44,31 @@ public class EnergyStackTypedHandler implements IEnergyStorage
     @Override
     public int getEnergyStored()
     {
-        SlotBucket bucket = handlerStorage.getBucket(EnergyStackKey.ID).orElse(null);
-        if (bucket == null) return 0;
-        long sum = 0L;
-        final int n = bucket.size();
-        for (int i = 0; i < n; i++)
-        {
-            long amt = handlerStorage.getAmountBySlot(bucket.get(i));
-            if (amt <= 0) continue;
-
-            long remain = (long) Integer.MAX_VALUE - sum;
-            if (amt >= remain)
+        return handlerStorage.getBucket(EnergyStackKey.ID).map(bucket -> {
+            long sum = 0L;
+            final int n = bucket.size();
+            for (int i = 0; i < n; i++)
             {
-                return Integer.MAX_VALUE;
+                long amt = handlerStorage.getAmountBySlot(bucket.get(i));
+                if (amt <= 0) continue;
+
+                long remain = (long) Integer.MAX_VALUE - sum;
+                if (amt >= remain)
+                {
+                    return Integer.MAX_VALUE;
+                }
+                sum += amt;
             }
-            sum += amt;
-        }
-        return (int) sum;
+            return (int) sum;
+        }).orElse(0);
     }
 
     @Override
     public int getMaxEnergyStored()
     {
-        long sumSlot = 0L;
         long cap = Math.min(EnergyStackKey.INSTANCE.getVanillaMaxStackSize(), handlerStorage.getSlotCapacity(0));
-
-        SlotBucket energyBucket = handlerStorage.getBucket(EnergyStackKey.ID).orElse(null);
-        if (energyBucket != null)
-        {
-            sumSlot += energyBucket.size();
-        }
-
-        SlotBucket emptyBucket = handlerStorage.getBucket(EmptyStackKey.INSTANCE).orElse(null);
-        if (emptyBucket != null)
-        {
-            sumSlot += emptyBucket.size();
-        }
-
+        long sumSlot = (long) handlerStorage.getBucket(EnergyStackKey.ID).map(SlotBucket::size).orElse(0)
+                + handlerStorage.getBucket(EmptyStackKey.INSTANCE).map(SlotBucket::size).orElse(0);
         return BDMath.clampLongToInt(sumSlot * cap);
     }
 

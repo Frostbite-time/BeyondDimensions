@@ -27,16 +27,17 @@ public class FluidStackTypedHandler implements IFluidHandler
     private int resolveFluidSlot(int visibleSlot)
     {
         if (visibleSlot < 0) return -1;
-        SlotBucket fluidBucket = handlerStorage.getBucket(FLUID_TYPE).orElse(null);
-        return (fluidBucket != null && visibleSlot < fluidBucket.size()) ? fluidBucket.get(visibleSlot) : -1;
+        return handlerStorage.getBucket(FLUID_TYPE)
+                .filter(bucket -> visibleSlot < bucket.size())
+                .map(bucket -> bucket.get(visibleSlot))
+                .orElse(-1);
     }
 
     @Override
     public int getTanks()
     {
-        SlotBucket fluidBucket = handlerStorage.getBucket(FLUID_TYPE).orElse(null);
-        SlotBucket emptyBucket = handlerStorage.getBucket(EmptyStackKey.INSTANCE).orElse(null);
-        return (fluidBucket == null ? 0 : fluidBucket.size()) + (emptyBucket == null ? 0 : emptyBucket.size());
+        return handlerStorage.getBucket(FLUID_TYPE).map(SlotBucket::size).orElse(0)
+                + handlerStorage.getBucket(EmptyStackKey.INSTANCE).map(SlotBucket::size).orElse(0);
     }
 
     @Override
@@ -103,10 +104,13 @@ public class FluidStackTypedHandler implements IFluidHandler
     {
         if (amount <= 0) return FluidStack.EMPTY;
 
-        SlotBucket fluidBucket = handlerStorage.getBucket(FLUID_TYPE).orElse(null);
-        if (fluidBucket == null || fluidBucket.size() == 0) return FluidStack.EMPTY;
+        int firstSlot = handlerStorage.getBucket(FLUID_TYPE)
+                .filter(bucket -> bucket.size() > 0)
+                .map(bucket -> bucket.get(0))
+                .orElse(-1);
+        if (firstSlot < 0) return FluidStack.EMPTY;
 
-        IStackKey<?> key = handlerStorage.getKeyBySlot(fluidBucket.get(0));
+        IStackKey<?> key = handlerStorage.getKeyBySlot(firstSlot);
         if (key == EmptyStackKey.INSTANCE) return FluidStack.EMPTY;
 
         KeyAmount taken;

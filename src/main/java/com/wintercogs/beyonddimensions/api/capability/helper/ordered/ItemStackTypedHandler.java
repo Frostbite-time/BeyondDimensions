@@ -33,30 +33,33 @@ public class ItemStackTypedHandler implements IItemHandler, IItemHandlerModifiab
     private int resolveItemSlot(int visibleSlot)
     {
         if (visibleSlot < 0) return -1;
-        SlotBucket itemBucket = handlerStorage.getBucket(ITEM_TYPE).orElse(null);
-        return (itemBucket != null && visibleSlot < itemBucket.size()) ? itemBucket.get(visibleSlot) : -1;
+        return handlerStorage.getBucket(ITEM_TYPE)
+                .filter(bucket -> visibleSlot < bucket.size())
+                .map(bucket -> bucket.get(visibleSlot))
+                .orElse(-1);
     }
 
     private int resolveActualIndex(int visibleSlot)
     {
         if (visibleSlot < 0) return -1;
-        SlotBucket itemBucket = handlerStorage.getBucket(ITEM_TYPE).orElse(null);
-        int items = itemBucket == null ? 0 : itemBucket.size();
+        var itemBucket = handlerStorage.getBucket(ITEM_TYPE);
+        int items = itemBucket.map(SlotBucket::size).orElse(0);
         if (visibleSlot < items)
         {
-            return itemBucket.get(visibleSlot);
+            return itemBucket.map(bucket -> bucket.get(visibleSlot)).orElse(-1);
         }
         int rest = visibleSlot - items;
-        SlotBucket emptyBucket = handlerStorage.getBucket(EmptyStackKey.INSTANCE).orElse(null);
-        return (emptyBucket != null && rest < emptyBucket.size()) ? emptyBucket.get(rest) : -1;
+        return handlerStorage.getBucket(EmptyStackKey.INSTANCE)
+                .filter(emptyBucket -> rest < emptyBucket.size())
+                .map(emptyBucket -> emptyBucket.get(rest))
+                .orElse(-1);
     }
 
     @Override
     public int getSlots()
     {
-        SlotBucket itemBucket = handlerStorage.getBucket(ITEM_TYPE).orElse(null);
-        SlotBucket emptyBucket = handlerStorage.getBucket(EmptyStackKey.INSTANCE).orElse(null);
-        return (itemBucket == null ? 0 : itemBucket.size()) + (emptyBucket == null ? 0 : emptyBucket.size());
+        return handlerStorage.getBucket(ITEM_TYPE).map(SlotBucket::size).orElse(0)
+                + handlerStorage.getBucket(EmptyStackKey.INSTANCE).map(SlotBucket::size).orElse(0);
     }
 
     @Override
