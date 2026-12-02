@@ -662,7 +662,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                 Tx.commitVoid(tx -> {
                     KeyAmount cur = outputStorageSlots.getStackBySlot(slot);
                     if (cur.isEmpty()) return;
-                    long accepted = storage.insertAmount(cur.key(), cur.amount(), tx);
+                    long accepted = cur.amount() - storage.insert(cur.key(), cur.amount(), tx).amount();
                     if (accepted > 0) {
                         outputStorageSlots.extract(slot, accepted, tx);
                     }
@@ -701,7 +701,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                 Tx.commitVoid(tx -> {
                     KeyAmount cur = fuelReturnSlots.getStackBySlot(slot);
                     if (cur.isEmpty()) return;
-                    long accepted = storage.insertAmount(cur.key(), cur.amount(), tx);
+                    long accepted = cur.amount() - storage.insert(cur.key(), cur.amount(), tx).amount();
                     if (accepted > 0) {
                         fuelReturnSlots.extract(slot, accepted, tx);
                     }
@@ -721,7 +721,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             Tx.commitVoid(tx -> {
                 KeyAmount cur = fuelStorageSlots.getStackBySlot(slot);
                 if (cur.isEmpty()) return;
-                long accepted = storage.insertAmount(cur.key(), cur.amount(), tx);
+                long accepted = cur.amount() - storage.insert(cur.key(), cur.amount(), tx).amount();
                 if (accepted > 0) {
                     fuelStorageSlots.extract(slot, accepted, tx);
                 }

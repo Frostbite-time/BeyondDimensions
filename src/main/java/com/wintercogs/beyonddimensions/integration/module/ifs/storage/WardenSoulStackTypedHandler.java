@@ -135,7 +135,7 @@ public class WardenSoulStackTypedHandler implements ISoulHandler
     public int fill(int amount, Action action)
     {
         if (amount <= 0) return 0;
-        return BDMath.clampLongToInt(Tx.runLong(action.simulate(), tx -> handlerStorage.insertAmount(WardenSoulStackKey.INSTANCE, amount, tx)));
+        return BDMath.clampLongToInt(Tx.runLong(action.simulate(), tx -> amount - handlerStorage.insert(WardenSoulStackKey.INSTANCE, amount, tx).amount()));
     }
 
     /**

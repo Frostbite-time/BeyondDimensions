@@ -23,7 +23,7 @@ public class EnergyStackTypedHandler implements IEnergyStorage
         if (count <= 0) return 0;
         try (Tx tx = Tx.openOrNested())
         {
-            int inserted = (int) handlerStorage.insertAmount(EnergyStackKey.INSTANCE, count, tx);
+            int inserted = (int) (count - handlerStorage.insert(EnergyStackKey.INSTANCE, count, tx).amount());
             if (!simulate) tx.commit();
             return inserted;
         }
@@ -44,7 +44,7 @@ public class EnergyStackTypedHandler implements IEnergyStorage
     @Override
     public int getEnergyStored()
     {
-        SlotBucket bucket = handlerStorage.getBucketRaw(EnergyStackKey.ID);
+        SlotBucket bucket = handlerStorage.getBucket(EnergyStackKey.ID).orElse(null);
         if (bucket == null) return 0;
         long sum = 0L;
         final int n = bucket.size();
@@ -69,13 +69,13 @@ public class EnergyStackTypedHandler implements IEnergyStorage
         long sumSlot = 0L;
         long cap = Math.min(EnergyStackKey.INSTANCE.getVanillaMaxStackSize(), handlerStorage.getSlotCapacity(0));
 
-        SlotBucket energyBucket = handlerStorage.getBucketRaw(EnergyStackKey.ID);
+        SlotBucket energyBucket = handlerStorage.getBucket(EnergyStackKey.ID).orElse(null);
         if (energyBucket != null)
         {
             sumSlot += energyBucket.size();
         }
 
-        SlotBucket emptyBucket = handlerStorage.getBucketRaw(EmptyStackKey.INSTANCE);
+        SlotBucket emptyBucket = handlerStorage.getBucket(EmptyStackKey.INSTANCE).orElse(null);
         if (emptyBucket != null)
         {
             sumSlot += emptyBucket.size();

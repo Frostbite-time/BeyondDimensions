@@ -61,14 +61,16 @@ public interface IStackHandler
     boolean hasStack(IStackKey<?> key);
 
     /**
-     * 在事务中直接设置指定槽位的堆叠，仅在明确需要覆写槽位时使用
+     * 在事务中直接设置指定槽位的堆叠（不受容量限制，仅在明确需要覆写槽位时使用）
      */
     void setStackDirectly(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx);
 
     /**
-     * 在事务中直接追加一个堆叠，仅在明确需要直接写入时使用
+     * 直接修改内存设置指定槽位的堆叠（不走事务、不可回滚、不受容量限制）。
+     *
+     * @param notify 为 {@code false} 时不发任何通知，由调用方批量结束后手动调用 {@link #onChange()}
      */
-    void addStackDirectly(IStackKey<?> key, long amount, @NotNull TxContext tx);
+    void setStackDirectly(int slot, IStackKey<?> key, long amount, boolean notify);
 
     /**
      * 在事务中尝试将指定数量的堆叠插入指定槽位，返回未放入的余量。
@@ -90,26 +92,6 @@ public interface IStackHandler
      * @return 未放入的剩余堆叠
      */
     @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx);
-
-    /**
-     * 便捷方法：在事务中向指定槽位插入并返回实际接收的数量。
-     */
-    default long insertAmount(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
-    {
-        if (key == null || key.isEmpty() || amount <= 0L) return 0L;
-        long left = insert(slot, key, amount, tx).amount();
-        return Math.max(0L, amount - left);
-    }
-
-    /**
-     * 便捷方法：在事务中插入并返回实际接收的数量。
-     */
-    default long insertAmount(IStackKey<?> key, long amount, @NotNull TxContext tx)
-    {
-        if (key == null || key.isEmpty() || amount <= 0L) return 0L;
-        long left = insert(key, amount, tx).amount();
-        return Math.max(0L, amount - left);
-    }
 
     /**
      * 在事务中尝试从指定槽位提取指定数量的堆叠，返回实际提取到的堆叠。

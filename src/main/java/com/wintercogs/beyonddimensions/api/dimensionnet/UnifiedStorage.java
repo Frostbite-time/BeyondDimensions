@@ -6,14 +6,12 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.tx.TxContext;
-import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import net.minecraft.tags.TagKey;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.function.Predicate;
-import java.util.function.ToLongFunction;
 
 /**
  * 维度网络的统一存储：
@@ -63,6 +61,28 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
             {
                 return true;
             }
+
+            @Override
+            public long setAmountByKey(IStackKey<?> key, long amount, @NotNull TxContext tx)
+            {
+                return 0L;
+            }
+
+            @Override
+            public long setAmountByKey(IStackKey<?> key, long amount, boolean notify)
+            {
+                return 0L;
+            }
+
+            @Override
+            public void setStackDirectly(int slot, IStackKey<?> newKey, long amount, @NotNull TxContext tx)
+            {
+            }
+
+            @Override
+            public void setStackDirectly(int slot, IStackKey<?> newKey, long amount, boolean notify)
+            {
+            }
         };
     }
 
@@ -97,10 +117,24 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
     }
 
     @Override
+    public long setAmountByKey(IStackKey<?> key, long amount, boolean notify)
+    {
+        checkNotPlanning();
+        return super.setAmountByKey(key, amount, notify);
+    }
+
+    @Override
     public void setStackDirectly(int slot, IStackKey<?> newKey, long amount, @NotNull TxContext tx)
     {
         checkNotPlanning();
         super.setStackDirectly(slot, newKey, amount, tx);
+    }
+
+    @Override
+    public void setStackDirectly(int slot, IStackKey<?> newKey, long amount, boolean notify)
+    {
+        checkNotPlanning();
+        super.setStackDirectly(slot, newKey, amount, notify);
     }
 
     @Override
@@ -168,18 +202,6 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
         return new KeyAmount(target, delivered);
     }
 
-    /**
-     * 取出资源放进外部（非事务）容器：先在模拟事务中确认能给出的具体变体与对方可接收量，再只取出收得下的数量。
-     *
-     * @param accepts 对方能收下多少，只模拟，不改动对方
-     * @param place   把取出的资源放进对方，返回没放下的数量
-     * @return 放进对方的资源
-     */
-    public @NotNull KeyAmount extractInto(IStackKey<?> key, long amount, boolean fuzzy, ToLongFunction<KeyAmount> accepts, ToLongFunction<KeyAmount> place)
-    {
-        return ResourceTransfer.moveFromHandler(this, key, amount, fuzzy, accepts, place);
-    }
-
     @Override
     public @NotNull KeyAmount extract(TagKey<?> tagKey, long amount, @NotNull TxContext tx)
     {
@@ -208,11 +230,6 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
     {
         if (PLANNING.get()[0] > 0)
             throw new IllegalStateException("A storage rule tried to modify a network storage while planning; put the change in its plan instead");
-    }
-
-    long storedAmount(IStackKey<?> key)
-    {
-        return getAmountByKey(key);
     }
 
     /**

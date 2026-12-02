@@ -25,8 +25,8 @@ final class UnorderedStorageNbt
     CompoundTag serialize(AbstractUnorderedStackHandler owner, UnorderedStorageTable table, HolderLookup.Provider provider)
     {
         CompoundTag tag = new CompoundTag();
-        tag.putLong("slotCapacity", owner.slotCapacity);
-        tag.putInt("slotMaxSize", owner.slotMaxSize);
+        tag.putLong("slotCapacity", owner.getSlotCapacity());
+        tag.putInt("slotMaxSize", owner.getSlotMaxSize());
 
         ListTag stacksTag = new ListTag();
         final boolean writeZero = (owner.getZeroPolicy() == ZeroPolicy.KEEP_ZERO);
@@ -94,8 +94,9 @@ final class UnorderedStorageNbt
     {
         table.resetAll();
 
-        owner.slotCapacity = tag.contains("slotCapacity", Tag.TAG_LONG) ? tag.getLong("slotCapacity") : Long.MAX_VALUE;
-        owner.slotMaxSize = tag.contains("slotMaxSize", Tag.TAG_INT) ? tag.getInt("slotMaxSize") : Integer.MAX_VALUE;
+        long loadedCapacity = tag.contains("slotCapacity", Tag.TAG_LONG) ? tag.getLong("slotCapacity") : Long.MAX_VALUE;
+        int loadedMaxSize = tag.contains("slotMaxSize", Tag.TAG_INT) ? tag.getInt("slotMaxSize") : Integer.MAX_VALUE;
+        owner.initCapacityConfig(loadedCapacity, loadedMaxSize);
 
         final DynamicOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, provider);
 
@@ -172,14 +173,15 @@ final class UnorderedStorageNbt
         {
             if (owner.getZeroPolicy() == ZeroPolicy.KEEP_ZERO && table.getRaw(key) == null)
             {
-                Entry entry = table.getOrCreate(key);
-                entry.amount = 0L;
-                table.addToIndexes(entry);
+                owner.setAmountByKey(key, 0L, false);
             }
         }
         else
         {
-            owner.restore(key, amount);
+            long current = owner.getAmountByKey(key);
+            long next = current + amount;
+            if (next < 0L) next = Long.MAX_VALUE;
+            owner.setAmountByKey(key, next, false);
         }
 
         Entry entry = table.getIndexed(key);

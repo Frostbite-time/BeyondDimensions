@@ -60,7 +60,7 @@ class StorageCoreTxTest
 
         Object owner = new Object();
         handler.subscribeAny(owner, anyListenerCount::incrementAndGet);
-        handler.subscribeDelta(owner, (k, amt, ins) -> deltas.add((ins ? "+" : "-") + amt + ":" + k));
+        handler.subscribeDelta(owner, (k, ins, changed, nowAmt) -> deltas.add((ins ? "+" : "-") + changed + "=>" + nowAmt + ":" + k));
 
         TestStackKey a = TestStackKey.of("iron", "v1");
         TestStackKey a2 = TestStackKey.of("iron", "v2");
@@ -115,7 +115,7 @@ class StorageCoreTxTest
             handler.extract(b, 5, false, tx);
         });
         assertEquals(1, onChangeCount.get());
-        assertEquals(List.of("+7:" + a), deltas);
+        assertEquals(List.of("+7=>17:" + a), deltas);
         assertEquals(17L, handler.getStackByKey(a).amount());
         assertFalse(handler.hasStack(b));
 
@@ -142,7 +142,7 @@ class StorageCoreTxTest
         UnorderedStackHandlerRemoveZero handler = new UnorderedStackHandlerRemoveZero(
                 AbstractUnorderedStackHandler.UiTimestampPolicy.AUTO);
         Object owner = new Object();
-        handler.subscribeDelta(owner, (k, amt, ins) -> deltas.add((ins ? "+" : "-") + amt + ":" + k));
+        handler.subscribeDelta(owner, (k, ins, changed, nowAmt) -> deltas.add((ins ? "+" : "-") + changed + "=>" + nowAmt + ":" + k));
 
         TestStackKey a = TestStackKey.of("copper");
         TestStackKey b = TestStackKey.of("tin");
@@ -162,7 +162,7 @@ class StorageCoreTxTest
             assertEquals(0L, handler.insert(a, 4L, root).amount());
         });
 
-        assertEquals(List.of("-6:" + a), deltas);
+        assertEquals(List.of("-6=>4:" + a), deltas);
         assertEquals(4L, handler.getAmountByKey(a));
         assertFalse(handler.hasStack(b));
         assertEquals(1, handler.getSlots());
@@ -322,8 +322,8 @@ class StorageCoreTxTest
         dst.deserializeNBT(provider, saved);
         assertEquals(12345L, dst.getStackByKey(k1).amount());
         assertEquals(987654L, dst.getStackByKey(EnergyStackKey.INSTANCE).amount());
-        assertEquals(1_000_000L, dst.slotCapacity);
-        assertEquals(50, dst.slotMaxSize);
+        assertEquals(1_000_000L, dst.getSlotCapacity());
+        assertEquals(50, dst.getSlotMaxSize());
 
         // 2. 无序存储旧版 "Stacks" 格式兼容读取
         CompoundTag legacy = new CompoundTag();
@@ -367,12 +367,12 @@ class StorageCoreTxTest
         });
 
         RestrictedStackHandler inputView = new RestrictedStackHandler(base, true, false);
-        assertNotNull(inputView.getBucketRaw(TestStackKey.TYPE_ID));
-        assertEquals(1, inputView.getBucketRaw(TestStackKey.TYPE_ID).size());
-        assertNotNull(inputView.getBucketRaw(a));
-        assertEquals(0, inputView.getBucketRaw(a).get(0));
-        assertNotNull(inputView.getBucketRaw(EmptyStackKey.INSTANCE));
-        assertEquals(1, inputView.getBucketRaw(EmptyStackKey.INSTANCE).size());
+        assertTrue(inputView.getBucket(TestStackKey.TYPE_ID).isPresent());
+        assertEquals(1, inputView.getBucket(TestStackKey.TYPE_ID).orElseThrow().size());
+        assertTrue(inputView.getBucket(a).isPresent());
+        assertEquals(0, inputView.getBucket(a).orElseThrow().get(0));
+        assertTrue(inputView.getBucket(EmptyStackKey.INSTANCE).isPresent());
+        assertEquals(1, inputView.getBucket(EmptyStackKey.INSTANCE).orElseThrow().size());
         assertEquals(a, inputView.getKeyBySlot(0));
         assertEquals(12L, inputView.getAmountBySlot(0));
 
@@ -404,8 +404,7 @@ class StorageCoreTxTest
         assertEquals(a, handler.getStackBySlot(0).key());
         assertEquals(b, handler.getStackBySlot(1).key());
         assertEquals(c, handler.getStackBySlot(2).key());
-        var bucket = handler.getBucketRaw(TestStackKey.TYPE_ID);
-        assertNotNull(bucket);
+        var bucket = handler.getBucket(TestStackKey.TYPE_ID).orElseThrow();
         assertEquals(List.of(a, b, c), List.of(bucket.get(0), bucket.get(1), bucket.get(2)));
         // 模糊匹配数量相同时仍按原加入顺序选 a
         assertEquals(a, Tx.simulate(tx -> handler.extract(b, 1L, true, tx)).key());
@@ -424,8 +423,7 @@ class StorageCoreTxTest
         assertEquals(a, handler.getStackBySlot(0).key());
         assertEquals(b, handler.getStackBySlot(1).key());
         assertEquals(c, handler.getStackBySlot(2).key());
-        bucket = handler.getBucketRaw(TestStackKey.TYPE_ID);
-        assertNotNull(bucket);
+        bucket = handler.getBucket(TestStackKey.TYPE_ID).orElseThrow();
         assertEquals(List.of(a, b, c), List.of(bucket.get(0), bucket.get(1), bucket.get(2)));
     }
 
@@ -447,10 +445,9 @@ class StorageCoreTxTest
         // 1) 模拟抽空槽位 0 后，类型桶必须恢复为 [0, 1, 2]，而非 [2, 1, 0]
         KeyAmount sim = Tx.simulate(tx -> handler.extract(0, 10L, tx));
         assertEquals(a, sim.key());
-        var typeBucket = handler.getBucketRaw(TestStackKey.TYPE_ID);
-        assertNotNull(typeBucket);
+        var typeBucket = handler.getBucket(TestStackKey.TYPE_ID).orElseThrow();
         assertArrayEquals(new int[]{0, 1, 2}, typeBucket.toIntArray());
-        assertArrayEquals(new int[]{3}, handler.getBucketRaw(EmptyStackKey.INSTANCE).toIntArray());
+        assertArrayEquals(new int[]{3}, handler.getBucket(EmptyStackKey.INSTANCE).orElseThrow().toIntArray());
 
         // 2) 多步连锁改动（抽空 0、抽空 2、在 0 放入 d、用 d 替换 1）回滚后全部桶顺序精确还原
         try (Tx multi = Tx.openRoot())
@@ -460,10 +457,9 @@ class StorageCoreTxTest
             handler.insert(0, d, 5L, multi);
             handler.setStackDirectly(1, d, 7L, multi);
         }
-        typeBucket = handler.getBucketRaw(TestStackKey.TYPE_ID);
-        assertNotNull(typeBucket);
+        typeBucket = handler.getBucket(TestStackKey.TYPE_ID).orElseThrow();
         assertArrayEquals(new int[]{0, 1, 2}, typeBucket.toIntArray());
-        assertArrayEquals(new int[]{3}, handler.getBucketRaw(EmptyStackKey.INSTANCE).toIntArray());
+        assertArrayEquals(new int[]{3}, handler.getBucket(EmptyStackKey.INSTANCE).orElseThrow().toIntArray());
         assertEquals(a, handler.getKeyBySlot(0));
         assertEquals(b, handler.getKeyBySlot(1));
         assertEquals(c, handler.getKeyBySlot(2));
@@ -558,5 +554,83 @@ class StorageCoreTxTest
         assertEquals(keys[5_000], matches.get(5_000).key());
         assertEquals(keys[9_999], matches.get(9_999).key());
         assertTrue(elapsedMs < 1_000L, "Expected O(V) clear/rollback for 10k same-group variants, took " + elapsedMs + " ms");
+    }
+
+    @Test
+    void directSetBypassesLimitsSupportsSilentNonTxAndBlocksDuringActiveTx()
+    {
+        AtomicInteger onChangeCount = new AtomicInteger();
+        AtomicInteger anyCount = new AtomicInteger();
+        List<String> deltas = new ArrayList<>();
+
+        UnorderedStackHandlerRemoveZero handler = new UnorderedStackHandlerRemoveZero(
+                AbstractUnorderedStackHandler.UiTimestampPolicy.NONE, 10L, 1)
+        {
+            @Override
+            public void onChange()
+            {
+                onChangeCount.incrementAndGet();
+                super.onChange();
+            }
+        };
+        Object owner = new Object();
+        handler.subscribeAny(owner, anyCount::incrementAndGet);
+        handler.subscribeDelta(owner, (k, ins, changed, nowAmt) -> deltas.add((ins ? "+" : "-") + changed + "=>" + nowAmt + ":" + k));
+
+        TestStackKey a = TestStackKey.of("direct_a");
+        TestStackKey b = TestStackKey.of("direct_b");
+
+        // 1) 非事务 notify=false：不受 slotCapacity(10) 与 slotMaxSize(1) 限制，且不触发任何事件
+        assertEquals(50L, handler.setAmountByKey(a, 50L, false));
+        assertEquals(80L, handler.setAmountByKey(b, 80L, false));
+        assertEquals(50L, handler.getAmountByKey(a));
+        assertEquals(80L, handler.getAmountByKey(b));
+        assertEquals(2, handler.getSlots());
+        assertEquals(0, onChangeCount.get());
+        assertEquals(0, anyCount.get());
+        assertTrue(deltas.isEmpty());
+
+        // 2) 非事务 notify=true：触发增量事件（携带 changedAmount 与 newAmount），不误触 anyListener
+        assertEquals(30L, handler.setAmountByKey(a, 30L, true));
+        assertEquals(1, onChangeCount.get());
+        assertEquals(0, anyCount.get());
+        assertEquals(List.of("-20=>30:" + a), deltas);
+
+        // 3) 事务版 setAmountByKey 同样不受容量与种类上限限制，且可回滚
+        deltas.clear();
+        TestStackKey c = TestStackKey.of("direct_c");
+        try (Tx sim = Tx.openRoot())
+        {
+            assertEquals(999L, handler.setAmountByKey(c, 999L, sim));
+            assertEquals(999L, handler.getAmountByKey(c));
+            // 活跃未提交事务期间禁止非事务直写
+            assertThrows(IllegalStateException.class, () -> handler.setAmountByKey(a, 1L, false));
+            assertThrows(IllegalStateException.class, () -> handler.setStackDirectly(0, a, 1L, false));
+        }
+        assertFalse(handler.hasStack(c));
+        assertEquals(30L, handler.getAmountByKey(a));
+        assertTrue(deltas.isEmpty());
+
+        // 4) 有序 StackHandler 非事务直写 notify 开关与活跃事务防护
+        AtomicInteger orderedChanges = new AtomicInteger();
+        StackHandler ordered = new StackHandler(2)
+        {
+            @Override
+            public void onChange()
+            {
+                orderedChanges.incrementAndGet();
+            }
+        };
+        ordered.setStackDirectly(0, a, 500L, false);
+        assertEquals(0, orderedChanges.get());
+        assertEquals(500L, ordered.getAmountBySlot(0));
+        ordered.setStackDirectly(1, b, 200L, true);
+        assertEquals(1, orderedChanges.get());
+        try (Tx tx = Tx.openRoot())
+        {
+            ordered.setStackDirectly(0, a, 10L, tx);
+            assertThrows(IllegalStateException.class, () -> ordered.setStackDirectly(0, a, 1L, false));
+        }
+        assertEquals(500L, ordered.getAmountBySlot(0));
     }
 }

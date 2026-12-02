@@ -33,7 +33,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     @FunctionalInterface
     public interface DeltaListener
     {
-        void onDelta(IStackKey<?> key, long size, boolean insert);
+        void onDelta(IStackKey<?> key, boolean insert, long changedAmount, long newAmount);
     }
 
     @FunctionalInterface
@@ -43,9 +43,9 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     }
 
     @FunctionalInterface
-    public interface QuadConsumer<A, B, C, D>
+    public interface PentaConsumer<A, B, C, D, E>
     {
-        void accept(A a, B b, C c, D d);
+        void accept(A a, B b, C c, D d, E e);
     }
 
     /**
@@ -121,8 +121,8 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     private @NotNull ZeroPolicy zeroPolicy;
     private @NotNull UiTimestampPolicy uiTimestampPolicy;
 
-    public long slotCapacity = Long.MAX_VALUE;
-    public int slotMaxSize = Integer.MAX_VALUE;
+    private long slotCapacity = Long.MAX_VALUE;
+    private int slotMaxSize = Integer.MAX_VALUE;
 
     private final UnorderedStorageTable table = new UnorderedStorageTable();
     private final StorageEventBus events = new StorageEventBus();
@@ -131,8 +131,15 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
 
     protected AbstractUnorderedStackHandler(ZeroPolicy policy, UiTimestampPolicy uiTimestampPolicy)
     {
+        this(policy, uiTimestampPolicy, Long.MAX_VALUE, Integer.MAX_VALUE);
+    }
+
+    protected AbstractUnorderedStackHandler(ZeroPolicy policy, UiTimestampPolicy uiTimestampPolicy, long slotCapacity, int slotMaxSize)
+    {
         this.zeroPolicy = Objects.requireNonNull(policy);
         this.uiTimestampPolicy = Objects.requireNonNull(uiTimestampPolicy);
+        this.slotCapacity = slotCapacity;
+        this.slotMaxSize = slotMaxSize;
     }
 
     protected final TxParticipant getTxParticipant()
@@ -238,7 +245,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         return events.subscribeAnyWeak(owner, onAny);
     }
 
-    public <T> AutoCloseable subscribeDeltaWeak(T owner, QuadConsumer<T, IStackKey<?>, Long, Boolean> onDelta)
+    public <T> AutoCloseable subscribeDeltaWeak(T owner, PentaConsumer<T, IStackKey<?>, Boolean, Long, Long> onDelta)
     {
         return events.subscribeDeltaWeak(owner, onDelta);
     }
@@ -248,9 +255,9 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         events.fireAny();
     }
 
-    protected void fireDelta(IStackKey<?> type, long size, boolean insert)
+    protected void fireDelta(IStackKey<?> key, boolean insert, long changedAmount, long newAmount)
     {
-        events.fireDelta(type, size, insert);
+        events.fireDelta(key, insert, changedAmount, newAmount);
     }
 
     @Override
@@ -307,6 +314,16 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         return table.isEmpty();
     }
 
+    public long getSlotCapacity()
+    {
+        return slotCapacity;
+    }
+
+    public int getSlotMaxSize()
+    {
+        return slotMaxSize;
+    }
+
     @Override
     public long getSlotCapacity(int slot)
     {
@@ -322,11 +339,6 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     public boolean isFullSlotsSize()
     {
         return table.slotCount() >= slotMaxSize;
-    }
-
-    public @Nullable TypeBucket getBucketRaw(ResourceLocation type)
-    {
-        return table.getBucketRaw(type);
     }
 
     public Optional<TypeBucket> getBucket(ResourceLocation type)
@@ -378,6 +390,9 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         table.clearIndexesOnly();
     }
 
+    /**
+     * 在事务中直接设置某资源的数量（不受 {@code slotCapacity} 与 {@code slotMaxSize} 限制）。
+     */
     public long setAmountByKey(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
@@ -386,7 +401,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         Entry entry = table.getRaw(key);
         boolean existed = entry != null && entry.isIndexed();
         long current = existed ? entry.amount : 0L;
-        long target = Math.max(0L, Math.min(amount, slotCapacity));
+        long target = Math.max(0L, amount);
 
         if (target == 0L)
         {
@@ -400,7 +415,6 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             }
             else if (!existed)
             {
-                if (table.slotCount() >= slotMaxSize) return 0L;
                 entry = table.getOrCreate(key);
                 journal.recordFullMutation(tx, entry);
                 entry.amount = 0L;
@@ -422,12 +436,104 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             return target;
         }
 
-        if (table.slotCount() >= slotMaxSize) return 0L;
-
         entry = table.getOrCreate(key);
         journal.recordFullMutation(tx, entry);
         entry.amount = target;
         table.addToIndexes(entry);
+        return target;
+    }
+
+    /**
+     * 直接修改内存设置某资源的数量（不走事务、不可回滚、不受 {@code slotCapacity} 与 {@code slotMaxSize} 限制）。
+     *
+     * @param notify 为 {@code false} 时不发任何通知，由调用方批量结束后手动调用 {@link #onChange()}
+     */
+    public long setAmountByKey(IStackKey<?> key, long amount, boolean notify)
+    {
+        if (journal.hasUncommittedChanges())
+        {
+            throw new IllegalStateException("Cannot directly modify storage while it has uncommitted transactional mutations");
+        }
+        if (key == null) return 0L;
+
+        Entry entry = table.getRaw(key);
+        boolean existed = entry != null && entry.isIndexed();
+        long current = existed ? entry.amount : 0L;
+        long target = Math.max(0L, amount);
+        boolean nowExisted = existed;
+
+        if (target == 0L)
+        {
+            if (zeroPolicy == ZeroPolicy.REMOVE_ON_ZERO)
+            {
+                if (existed)
+                {
+                    table.removeFromIndexesAndClearMeta(entry);
+                    table.removeEntry(key);
+                    nowExisted = false;
+                }
+            }
+            else if (!existed)
+            {
+                entry = table.getOrCreate(key);
+                entry.amount = 0L;
+                table.addToIndexes(entry);
+                nowExisted = true;
+            }
+            else if (current != 0L)
+            {
+                entry.amount = 0L;
+            }
+        }
+        else if (existed)
+        {
+            if (target == current) return current;
+            entry.amount = target;
+        }
+        else
+        {
+            entry = table.getOrCreate(key);
+            entry.amount = target;
+            table.addToIndexes(entry);
+            nowExisted = true;
+        }
+
+        boolean amountChanged = target != current;
+        boolean presenceChanged = nowExisted != existed;
+
+        if (uiTimestampPolicy == UiTimestampPolicy.AUTO && nowExisted && (amountChanged || presenceChanged))
+        {
+            long now = nowMillis();
+            if (!existed && entry.creationTime < 0L)
+            {
+                entry.creationTime = now;
+            }
+            entry.lastModifiedTime = now;
+        }
+
+        if (notify && (amountChanged || presenceChanged))
+        {
+            if (amountChanged)
+            {
+                events.beginSuppressAny();
+                try
+                {
+                    onChange();
+                }
+                finally
+                {
+                    events.endSuppressAny();
+                }
+                if (events.hasDeltaListeners())
+                {
+                    fireDelta(key, target > current, Math.abs(target - current), target);
+                }
+            }
+            else
+            {
+                onChange();
+            }
+        }
         return target;
     }
 
@@ -465,9 +571,28 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     }
 
     @Override
-    public void addStackDirectly(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public void setStackDirectly(int slot, IStackKey<?> newKey, long amount, boolean notify)
     {
-        insert(key, amount, tx);
+        if (journal.hasUncommittedChanges())
+        {
+            throw new IllegalStateException("Cannot directly modify storage while it has uncommitted transactional mutations");
+        }
+        if (slot < 0 || slot >= table.slotCount()) return;
+
+        IStackKey<?> oldKey = table.getBySlot(slot).key;
+        long target = Math.max(0L, amount);
+
+        if (Objects.equals(oldKey, newKey))
+        {
+            setAmountByKey(oldKey, target, notify);
+            return;
+        }
+
+        setAmountByKey(oldKey, 0L, notify);
+        if (newKey != null)
+        {
+            setAmountByKey(newKey, target, notify);
+        }
     }
 
     @Override
@@ -570,29 +695,13 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         return new KeyAmount(key, take);
     }
 
-    /**
-     * 直接加入数量：不经过插入钩子，不受容量与种类上限约束，用于读档与合并网络。
-     * 只发出增量通知，调用方在一批之后调用 {@link #onChange()}
-     */
-    public void restore(IStackKey<?> key, long amount)
-    {
-        if (key == null || key.isEmpty() || amount <= 0L) return;
-        Entry entry = table.getOrCreate(key);
-        boolean wasIndexed = entry.isIndexed();
-        long current = wasIndexed ? entry.amount : 0L;
-        long next = current + amount;
-        entry.amount = next < 0L ? Long.MAX_VALUE : next;
-        table.addToIndexes(entry);
-        if (uiTimestampPolicy == UiTimestampPolicy.AUTO)
-        {
-            long now = nowMillis();
-            if (!wasIndexed && entry.creationTime < 0L) entry.creationTime = now;
-            entry.lastModifiedTime = now;
-        }
-        fireDelta(key, amount, true);
-    }
-
     /* =================== 存档与容量配置 =================== */
+
+    void initCapacityConfig(long capacity, int maxSize)
+    {
+        this.slotCapacity = capacity;
+        this.slotMaxSize = maxSize;
+    }
 
     public CompoundTag serializeNBT(HolderLookup.Provider provider)
     {

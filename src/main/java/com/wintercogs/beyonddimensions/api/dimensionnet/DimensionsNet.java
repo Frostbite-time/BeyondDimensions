@@ -404,7 +404,13 @@ public class DimensionsNet extends SavedData
             CompoundTag energyTag = tag.getCompound("EnergyStorage");
             if (energyTag.contains("Energy"))
             {
-                net.unifiedStorage.restore(EnergyStackKey.INSTANCE, energyTag.getLong("Energy"));
+                long legacyEnergy = energyTag.getLong("Energy");
+                if (legacyEnergy > 0L)
+                {
+                    long next = net.unifiedStorage.getAmountByKey(EnergyStackKey.INSTANCE) + legacyEnergy;
+                    if (next < 0L) next = Long.MAX_VALUE;
+                    net.unifiedStorage.setAmountByKey(EnergyStackKey.INSTANCE, next, false);
+                }
             }
         }
 
@@ -999,7 +1005,10 @@ public class DimensionsNet extends SavedData
         // 合并统一存储：原样并入，不受容量与种类上限约束
         for (KeyAmount stack : otherNet.getUnifiedStorage().getStorage())
         {
-            unifiedStorage.restore(stack.key(), stack.amount());
+            if (stack == null || stack.isEmpty()) continue;
+            long next = unifiedStorage.getAmountByKey(stack.key()) + stack.amount();
+            if (next < 0L) next = Long.MAX_VALUE;
+            unifiedStorage.setAmountByKey(stack.key(), next, false);
         }
         unifiedStorage.onChange();
         absorbAttachments(otherNet);

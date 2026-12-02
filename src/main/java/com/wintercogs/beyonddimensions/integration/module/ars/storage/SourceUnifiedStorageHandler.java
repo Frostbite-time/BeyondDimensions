@@ -106,7 +106,8 @@ public class SourceUnifiedStorageHandler implements ISourceCap
     @Override
     public int receiveSource(int amount, boolean sim)
     {
-        return Tx.runInt(sim, tx -> (int) storage.insertAmount(SourceStackKey.INSTANCE, amount, tx));
+        if (amount <= 0) return 0;
+        return Tx.runInt(sim, tx -> (int) (amount - storage.insert(SourceStackKey.INSTANCE, amount, tx).amount()));
     }
 
     // 返回导出量

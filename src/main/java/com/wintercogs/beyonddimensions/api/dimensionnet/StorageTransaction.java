@@ -94,7 +94,7 @@ final class StorageTransaction
         @Override
         public long stored(IStackKey<?> key)
         {
-            return storage.storedAmount(key);
+            return storage.getAmountByKey(key);
         }
     }
 
@@ -443,7 +443,9 @@ final class StorageTransaction
         if (compiled.adds != null)
         {
             int newKeyCount = 0;
-            boolean checkSlots = storage.slotMaxSize < Integer.MAX_VALUE;
+            int maxSlots = storage.getSlotMaxSize();
+            long baseCap = storage.getSlotCapacity();
+            boolean checkSlots = maxSlots < Integer.MAX_VALUE;
             for (var e : compiled.adds.object2LongEntrySet())
             {
                 IStackKey<?> key = e.getKey();
@@ -452,12 +454,12 @@ final class StorageTransaction
                 {
                     return 0L;
                 }
-                long current = storage.storedAmount(key);
+                long current = storage.getAmountByKey(key);
                 if (checkSlots && current == 0L && !storage.hasStack(key))
                 {
                     newKeyCount++;
                 }
-                long effectiveCap = storage.slotCapacity;
+                long effectiveCap = baseCap;
                 if (compiled.maxStoredCaps != null)
                 {
                     long cap = compiled.maxStoredCaps.getLong(key);
@@ -470,7 +472,7 @@ final class StorageTransaction
                 k = Math.min(k, room / perUnit);
                 if (k <= 0L) return 0L;
             }
-            if (checkSlots && (long) storage.getSlots() + newKeyCount > storage.slotMaxSize)
+            if (checkSlots && (long) storage.getSlots() + newKeyCount > maxSlots)
             {
                 return 0L;
             }
@@ -482,7 +484,7 @@ final class StorageTransaction
             {
                 IStackKey<?> key = e.getKey();
                 long perUnit = e.getLongValue();
-                long current = storage.storedAmount(key);
+                long current = storage.getAmountByKey(key);
                 long floor = compiled.minRemainingFloors == null ? 0L : compiled.minRemainingFloors.getLong(key);
                 long available = current <= floor ? 0L : (current - floor);
                 k = Math.min(k, available / perUnit);

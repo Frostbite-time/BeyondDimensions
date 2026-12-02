@@ -163,7 +163,7 @@ public class ClientNetStorage extends AbstractUnorderedStackHandler implements A
         this.searchHelper.loadTexts(newSearchText);
     }
 
-    private void loadFromDeltaSubscription(IStackKey<?> key, long delta, boolean insert)
+    private void loadFromDeltaSubscription(IStackKey<?> key, boolean insert, long changedAmount, long newAmount)
     {
         if (mustUpdateAllFromSource)
         {
@@ -171,7 +171,7 @@ public class ClientNetStorage extends AbstractUnorderedStackHandler implements A
             return;
         }
 
-        if (delta != 0)
+        if (changedAmount != 0)
         {
             pendingCache.add(key);
         }

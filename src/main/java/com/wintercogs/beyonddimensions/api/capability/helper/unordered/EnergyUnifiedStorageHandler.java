@@ -35,7 +35,7 @@ public class EnergyUnifiedStorageHandler implements IEnergyStorage
             return 0;
         try (Tx tx = Tx.openOrNested())
         {
-            int inserted = (int) storage.insertAmount(EnergyStackKey.INSTANCE, count, tx);
+            int inserted = (int) (count - storage.insert(EnergyStackKey.INSTANCE, count, tx).amount());
             if (!simulate) tx.commit();
             return inserted;
         }

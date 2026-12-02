@@ -26,7 +26,7 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
     public int getSlots()
     {
         // 默认返回长度比实际大1，可以让其他模组不因为存储长度而无法插入物品
-        TypeBucket bucket = storage.getBucketRaw(ItemStackKey.ID);
+        TypeBucket bucket = storage.getBucket(ItemStackKey.ID).orElse(null);
         int size = bucket == null ? 0 : bucket.size();
         return storage.isFullSlotsSize() ? size : size + 1;
     }
@@ -34,7 +34,7 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
     @Override
     public @NotNull ItemStack getStackInSlot(int slot)
     {
-        TypeBucket bucket = storage.getBucketRaw(ItemStackKey.ID);
+        TypeBucket bucket = storage.getBucket(ItemStackKey.ID).orElse(null);
         if (bucket == null || slot < 0 || slot >= bucket.size())
         {
             return ItemStack.EMPTY;
@@ -55,7 +55,7 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
     public void setStackInSlot(int slot, @NotNull ItemStack itemStack)
     {
         Tx.commitVoid(tx -> {
-            TypeBucket bucket = storage.getBucketRaw(ItemStackKey.ID);
+            TypeBucket bucket = storage.getBucket(ItemStackKey.ID).orElse(null);
             int bucketSize = bucket == null ? 0 : bucket.size();
             IStackKey<?> oldKey = (slot >= 0 && slot < bucketSize) ? bucket.get(slot) : null;
 
@@ -101,7 +101,7 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
     public @NotNull ItemStack extractItem(int slot, int count, boolean sim)
     {
         if (count <= 0) return ItemStack.EMPTY;
-        TypeBucket bucket = storage.getBucketRaw(ItemStackKey.ID);
+        TypeBucket bucket = storage.getBucket(ItemStackKey.ID).orElse(null);
         if (bucket == null || slot < 0 || slot >= bucket.size())
         {
             return ItemStack.EMPTY;

@@ -12,6 +12,7 @@ import com.wintercogs.beyonddimensions.common.machine.setting.FuzzyMode;
 import com.wintercogs.beyonddimensions.common.machine.setting.ReceiveMode;
 import com.wintercogs.beyonddimensions.common.menu.NetRestockerMenu;
 import com.wintercogs.beyonddimensions.util.BDMath;
+import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -149,7 +150,7 @@ public class NetRestockerItem extends BaseMachineItem
                 ItemStack existing = currentStack;
                 int slot = templateSlot;
                 // 槽位已有物品时只补同一种，空槽才按模糊匹配挑变体
-                KeyAmount moved = storage.extractInto(targetKey, missing, existing.isEmpty() && fuzzyMode == FuzzyMode.ENABLE,
+                KeyAmount moved = ResourceTransfer.moveFromHandler(storage, targetKey, missing, existing.isEmpty() && fuzzyMode == FuzzyMode.ENABLE,
                         offer -> playerSlotAccepts(player, slot, existing, offer),
                         taken -> setPlayerSlotStack(player, slot, ((ItemStackKey) taken.key()).copyStackWithCount(existing.getCount() + taken.amount()))
                                 ? 0L : taken.amount());
@@ -187,7 +188,8 @@ public class NetRestockerItem extends BaseMachineItem
                 if (!simulatedExtract.isEmpty())
                 {
                     ItemStackKey currentKey = new ItemStackKey(simulatedExtract);
-                    int accepted = BDMath.clampLongToInt(Tx.runLong(true, tx -> storage.insertAmount(currentKey, simulatedExtract.getCount(), tx)));
+                    int simCount = simulatedExtract.getCount();
+                    int accepted = BDMath.clampLongToInt(Tx.runLong(true, tx -> simCount - storage.insert(currentKey, simCount, tx).amount()));
                     if (accepted > 0)
                     {
                         ItemStack extracted = handler.extractItem(templateSlot, accepted, false);
@@ -227,7 +229,7 @@ public class NetRestockerItem extends BaseMachineItem
             IItemHandler target = handler;
             int slot = templateSlot;
             // 槽位已有物品时只补同一种，空槽才按模糊匹配挑变体
-            storage.extractInto(targetKey, missing, currentStack.isEmpty() && fuzzyMode == FuzzyMode.ENABLE,
+            ResourceTransfer.moveFromHandler(storage, targetKey, missing, currentStack.isEmpty() && fuzzyMode == FuzzyMode.ENABLE,
                     offer -> offer.key() instanceof ItemStackKey key
                             ? offer.amount() - target.insertItem(slot, key.copyStackWithCount(offer.amount()), true).getCount() : 0L,
                     taken -> target.insertItem(slot, ((ItemStackKey) taken.key()).copyStackWithCount(taken.amount()), false).getCount());

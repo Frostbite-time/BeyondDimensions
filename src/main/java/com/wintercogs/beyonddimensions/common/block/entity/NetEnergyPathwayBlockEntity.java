@@ -12,6 +12,7 @@ import com.wintercogs.beyonddimensions.common.machine.setting.PopMode;
 import com.wintercogs.beyonddimensions.common.machine.setting.SideMode;
 import com.wintercogs.beyonddimensions.common.menu.NetEnergyMenu;
 import com.wintercogs.beyonddimensions.util.BDMath;
+import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -133,7 +134,7 @@ public class NetEnergyPathwayBlockEntity extends BaseMachineBlockEntity implemen
                 if (otherStorage != null)
                 {
                     // 先模拟网络能给多少、对方能收多少，再只取出收得下的能量
-                    net.getUnifiedStorage().extractInto(EnergyStackKey.INSTANCE, Integer.MAX_VALUE, false,
+                    ResourceTransfer.moveFromHandler(net.getUnifiedStorage(), EnergyStackKey.INSTANCE, Integer.MAX_VALUE, false,
                             offer -> otherStorage.receiveEnergy(BDMath.clampLongToInt(offer.amount()), true),
                             taken -> taken.amount() - otherStorage.receiveEnergy(BDMath.clampLongToInt(taken.amount()), false));
                 }

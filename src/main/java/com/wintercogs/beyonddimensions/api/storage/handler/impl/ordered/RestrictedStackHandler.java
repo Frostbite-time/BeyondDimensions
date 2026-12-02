@@ -50,21 +50,9 @@ public class RestrictedStackHandler extends StackHandler
     }
 
     @Override
-    public @Nullable SlotBucket getBucketRaw(ResourceLocation typeId)
-    {
-        return delegate.getBucketRaw(typeId);
-    }
-
-    @Override
     public Optional<SlotBucket> getBucket(ResourceLocation typeId)
     {
         return delegate.getBucket(typeId);
-    }
-
-    @Override
-    public @Nullable SlotBucket getBucketRaw(IStackKey<?> key)
-    {
-        return delegate.getBucketRaw(key);
     }
 
     @Override
@@ -136,10 +124,10 @@ public class RestrictedStackHandler extends StackHandler
     }
 
     @Override
-    public void addStackDirectly(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public void setStackDirectly(int slot, IStackKey<?> key, long amount, boolean notify)
     {
         if (unrestricted())
-            delegate.addStackDirectly(key, amount, tx);
+            delegate.setStackDirectly(slot, key, amount, notify);
     }
 
     @Override

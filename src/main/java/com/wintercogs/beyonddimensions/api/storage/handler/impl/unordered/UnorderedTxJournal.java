@@ -38,7 +38,7 @@ final class UnorderedTxJournal implements TxParticipant
     {
     }
 
-    private record PendingDelta(IStackKey<?> key, long delta, boolean insert)
+    private record PendingDelta(IStackKey<?> key, boolean insert, long changedAmount, long newAmount)
     {
     }
 
@@ -247,7 +247,7 @@ final class UnorderedTxJournal implements TxParticipant
                 }
                 if (events.hasDeltaListeners())
                 {
-                    owner.fireDelta(entry.key, diff, inserted);
+                    owner.fireDelta(entry.key, inserted, diff, nowAmount);
                 }
             }
             else
@@ -284,7 +284,7 @@ final class UnorderedTxJournal implements TxParticipant
                 {
                     if (deltas == null) deltas = new ArrayList<>();
                     long diff = Math.abs(nowAmount - entry.baseAmount);
-                    deltas.add(new PendingDelta(entry.key, diff, nowAmount > entry.baseAmount));
+                    deltas.add(new PendingDelta(entry.key, nowAmount > entry.baseAmount, diff, nowAmount));
                 }
             }
             else if (presenceChanged)
@@ -333,7 +333,7 @@ final class UnorderedTxJournal implements TxParticipant
                 for (int i = 0; i < deltas.size(); i++)
                 {
                     PendingDelta d = deltas.get(i);
-                    owner.fireDelta(d.key(), d.delta(), d.insert());
+                    owner.fireDelta(d.key(), d.insert(), d.changedAmount(), d.newAmount());
                 }
             }
         }

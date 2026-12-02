@@ -141,7 +141,7 @@ public class SourceStackTypedHandler implements ISourceCap
     public int receiveSource(int amount, boolean sim)
     {
         if (amount <= 0) return 0;
-        long ins = Tx.runLong(sim, tx -> handlerStorage.insertAmount(SourceStackKey.INSTANCE, amount, tx));
+        long ins = Tx.runLong(sim, tx -> amount - handlerStorage.insert(SourceStackKey.INSTANCE, amount, tx).amount());
         return ins <= 0 ? 0 : (int) ins;
     }
 

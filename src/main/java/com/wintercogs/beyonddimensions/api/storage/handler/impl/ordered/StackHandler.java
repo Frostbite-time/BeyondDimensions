@@ -219,19 +219,9 @@ public class StackHandler implements IStackHandler
         return b != null && b.size() > 0;
     }
 
-    public @Nullable SlotBucket getBucketRaw(ResourceLocation typeId)
-    {
-        return table.getBucketRaw(typeId);
-    }
-
     public Optional<SlotBucket> getBucket(ResourceLocation typeId)
     {
         return table.getBucket(typeId);
-    }
-
-    public @Nullable SlotBucket getBucketRaw(IStackKey<?> key)
-    {
-        return table.getBucketRaw(key);
     }
 
     public Optional<SlotBucket> getBucket(IStackKey<?> key)
@@ -268,12 +258,7 @@ public class StackHandler implements IStackHandler
 
         IStackKey<?> normalizedKey = (key == null || key == EmptyStackKey.INSTANCE || amount <= 0L)
                 ? EmptyStackKey.INSTANCE : key;
-        long clamped = (normalizedKey == EmptyStackKey.INSTANCE)
-                ? 0L : Math.max(0L, Math.min(amount, getSlotCapacity(slot)));
-        if (clamped == 0L)
-        {
-            normalizedKey = EmptyStackKey.INSTANCE;
-        }
+        long clamped = (normalizedKey == EmptyStackKey.INSTANCE) ? 0L : Math.max(0L, amount);
 
         if (Objects.equals(table.keys[slot], normalizedKey) && table.amounts[slot] == clamped)
         {
@@ -285,13 +270,28 @@ public class StackHandler implements IStackHandler
     }
 
     @Override
-    public void addStackDirectly(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public void setStackDirectly(int slot, IStackKey<?> key, long amount, boolean notify)
     {
-        Objects.requireNonNull(tx);
-        if (key == null || key == EmptyStackKey.INSTANCE || amount <= 0L) return;
-        SlotBucket eb = table.getBucketRaw(EmptyStackKey.INSTANCE);
-        if (eb == null || eb.size() == 0) return;
-        setStackDirectly(eb.get(0), key, amount, tx);
+        if (journal.hasUncommittedChanges())
+        {
+            throw new IllegalStateException("Cannot directly modify StackHandler while it has uncommitted transactional mutations");
+        }
+        if (slot < 0 || slot >= table.size) return;
+
+        IStackKey<?> normalizedKey = (key == null || key == EmptyStackKey.INSTANCE || amount <= 0L)
+                ? EmptyStackKey.INSTANCE : key;
+        long clamped = (normalizedKey == EmptyStackKey.INSTANCE) ? 0L : Math.max(0L, amount);
+
+        if (Objects.equals(table.keys[slot], normalizedKey) && table.amounts[slot] == clamped)
+        {
+            return;
+        }
+
+        table.replaceSlot(slot, normalizedKey, clamped);
+        if (notify)
+        {
+            onChange();
+        }
     }
 
     @Override

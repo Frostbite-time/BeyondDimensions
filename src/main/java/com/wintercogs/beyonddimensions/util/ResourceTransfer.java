@@ -102,7 +102,7 @@ public final class ResourceTransfer
         if (offer.isEmpty())
             return offer;
 
-        long fits = Tx.runLong(true, tx -> target.insertAmount(offer.key(), offer.amount(), tx));
+        long fits = Tx.runLong(true, tx -> offer.amount() - target.insert(offer.key(), offer.amount(), tx).amount());
         if (fits <= 0L)
             return new KeyAmount(offer.key(), 0L);
 

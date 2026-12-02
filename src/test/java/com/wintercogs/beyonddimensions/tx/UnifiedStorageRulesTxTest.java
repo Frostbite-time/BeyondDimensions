@@ -394,4 +394,20 @@ class UnifiedStorageRulesTxTest
             assertEquals(1005L + reqAmount, copy.getStackByKey(x).amount());
         }
     }
+
+    @Test
+    void emptyUnifiedStorageIgnoresDirectWrites()
+    {
+        UnifiedStorage empty = UnifiedStorage.getEmpty();
+        TestStackKey a = TestStackKey.of("empty_a");
+
+        assertEquals(0L, empty.setAmountByKey(a, 100L, false));
+        assertEquals(0L, empty.setAmountByKey(a, 100L, true));
+        assertEquals(0L, Tx.runLong(false, tx -> empty.setAmountByKey(a, 100L, tx)));
+        empty.setStackDirectly(0, a, 100L, false);
+        Tx.commitVoid(tx -> empty.setStackDirectly(0, a, 100L, tx));
+
+        assertTrue(empty.isEmpty());
+        assertEquals(0L, empty.getAmountByKey(a));
+    }
 }

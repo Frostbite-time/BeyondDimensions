@@ -17,8 +17,6 @@ public class UnorderedStackHandlerRemoveZero extends AbstractUnorderedStackHandl
 
     public UnorderedStackHandlerRemoveZero(UiTimestampPolicy uiTimestampPolicy, long slotCapacity, int slotMaxSize)
     {
-        super(ZeroPolicy.REMOVE_ON_ZERO, uiTimestampPolicy);
-        this.slotCapacity = slotCapacity;
-        this.slotMaxSize = slotMaxSize;
+        super(ZeroPolicy.REMOVE_ON_ZERO, uiTimestampPolicy, slotCapacity, slotMaxSize);
     }
 }

@@ -23,7 +23,7 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
     @Override
     public int getTanks()
     {
-        TypeBucket bucket = storage.getBucketRaw(FluidStackKey.ID);
+        TypeBucket bucket = storage.getBucket(FluidStackKey.ID).orElse(null);
         int size = bucket == null ? 0 : bucket.size();
         return storage.isFullSlotsSize() ? size : size + 1;
     }
@@ -31,7 +31,7 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
     @Override
     public @NotNull FluidStack getFluidInTank(int slot)
     {
-        TypeBucket bucket = storage.getBucketRaw(FluidStackKey.ID);
+        TypeBucket bucket = storage.getBucket(FluidStackKey.ID).orElse(null);
         if (bucket == null || slot < 0 || slot >= bucket.size())
         {
             return FluidStack.EMPTY;
@@ -68,7 +68,7 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
         int allAmount = fluidStack.getAmount();
         try (Tx tx = Tx.openOrNested())
         {
-            int inserted = (int) storage.insertAmount(new FluidStackKey(fluidStack), allAmount, tx);
+            int inserted = (int) (allAmount - storage.insert(new FluidStackKey(fluidStack), allAmount, tx).amount());
             if (!fluidAction.simulate()) tx.commit();
             return inserted;
         }
@@ -93,7 +93,7 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
     public @NotNull FluidStack drain(int count, FluidAction fluidAction)
     {
         if (count <= 0) return FluidStack.EMPTY;
-        TypeBucket bucket = storage.getBucketRaw(FluidStackKey.ID);
+        TypeBucket bucket = storage.getBucket(FluidStackKey.ID).orElse(null);
         if (bucket == null || bucket.size() == 0) return FluidStack.EMPTY;
         IStackKey<?> key = bucket.get(0);
         KeyAmount extracted;

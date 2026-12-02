@@ -17,8 +17,6 @@ public class UnorderedStackHandlerKeepZero extends AbstractUnorderedStackHandler
 
     public UnorderedStackHandlerKeepZero(UiTimestampPolicy uiTimestampPolicy, long slotCapacity, int slotMaxSize)
     {
-        super(ZeroPolicy.KEEP_ZERO, uiTimestampPolicy);
-        this.slotCapacity = slotCapacity;
-        this.slotMaxSize = slotMaxSize;
+        super(ZeroPolicy.KEEP_ZERO, uiTimestampPolicy, slotCapacity, slotMaxSize);
     }
 }

@@ -150,8 +150,8 @@ public class RSNetPathwayBlockEntity extends NetedBlockEntity
         // delta：O(1) 更新快照
         unifiedDeltaSub = current.subscribeDeltaWeak(
                 this,
-                (be, type, size, insert) -> RSHelper.fromIStackToRSKey(type)
-                        .ifPresent(key -> be.applyDelta(key, insert ? size : -size))
+                (be, type, insert, changedAmount, newAmount) -> RSHelper.fromIStackToRSKey(type)
+                        .ifPresent(key -> be.applyDelta(key, insert ? changedAmount : -changedAmount))
         );
 
         // any：安排一次全量重建（在主线程执行）

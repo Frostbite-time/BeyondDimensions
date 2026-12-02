@@ -27,15 +27,15 @@ public class FluidStackTypedHandler implements IFluidHandler
     private int resolveFluidSlot(int visibleSlot)
     {
         if (visibleSlot < 0) return -1;
-        SlotBucket fluidBucket = handlerStorage.getBucketRaw(FLUID_TYPE);
+        SlotBucket fluidBucket = handlerStorage.getBucket(FLUID_TYPE).orElse(null);
         return (fluidBucket != null && visibleSlot < fluidBucket.size()) ? fluidBucket.get(visibleSlot) : -1;
     }
 
     @Override
     public int getTanks()
     {
-        SlotBucket fluidBucket = handlerStorage.getBucketRaw(FLUID_TYPE);
-        SlotBucket emptyBucket = handlerStorage.getBucketRaw(EmptyStackKey.INSTANCE);
+        SlotBucket fluidBucket = handlerStorage.getBucket(FLUID_TYPE).orElse(null);
+        SlotBucket emptyBucket = handlerStorage.getBucket(EmptyStackKey.INSTANCE).orElse(null);
         return (fluidBucket == null ? 0 : fluidBucket.size()) + (emptyBucket == null ? 0 : emptyBucket.size());
     }
 
@@ -77,7 +77,7 @@ public class FluidStackTypedHandler implements IFluidHandler
         int requested = fluidStack.getAmount();
         try (Tx tx = Tx.openOrNested())
         {
-            int filled = BDMath.clampLongToInt(handlerStorage.insertAmount(new FluidStackKey(fluidStack), requested, tx));
+            int filled = BDMath.clampLongToInt(requested - handlerStorage.insert(new FluidStackKey(fluidStack), requested, tx).amount());
             if (!action.simulate()) tx.commit();
             return filled;
         }
@@ -103,7 +103,7 @@ public class FluidStackTypedHandler implements IFluidHandler
     {
         if (amount <= 0) return FluidStack.EMPTY;
 
-        SlotBucket fluidBucket = handlerStorage.getBucketRaw(FLUID_TYPE);
+        SlotBucket fluidBucket = handlerStorage.getBucket(FLUID_TYPE).orElse(null);
         if (fluidBucket == null || fluidBucket.size() == 0) return FluidStack.EMPTY;
 
         IStackKey<?> key = handlerStorage.getKeyBySlot(fluidBucket.get(0));

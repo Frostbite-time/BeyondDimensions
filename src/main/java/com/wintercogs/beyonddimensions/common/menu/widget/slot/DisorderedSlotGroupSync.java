@@ -34,7 +34,7 @@ public class DisorderedSlotGroupSync
         if (!menu.player.level().isClientSide())
         {
             anySubscriber = storage.subscribeAny(menu, () -> menu.resources().invalidateGroup(groupId));
-            deltaSubscriber = storage.subscribeDelta(menu, (key, amount, insert) -> menu.resources().invalidateResource(groupId, key));
+            deltaSubscriber = storage.subscribeDelta(menu, (key, insert, changedAmount, newAmount) -> menu.resources().invalidateResource(groupId, key));
         }
     }
 

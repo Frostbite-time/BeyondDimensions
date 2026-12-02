@@ -3,7 +3,7 @@ package com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered;
 import com.wintercogs.beyonddimensions.BeyondDimensions;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.AnyChangeListener;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.DeltaListener;
-import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.QuadConsumer;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.unordered.AbstractUnorderedStackHandler.PentaConsumer;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 
@@ -78,14 +78,14 @@ final class StorageEventBus
         return () -> anyListeners.remove(entry);
     }
 
-    <T> AutoCloseable subscribeDeltaWeak(T owner, QuadConsumer<T, IStackKey<?>, Long, Boolean> onDelta)
+    <T> AutoCloseable subscribeDeltaWeak(T owner, PentaConsumer<T, IStackKey<?>, Boolean, Long, Long> onDelta)
     {
         if (owner == null || onDelta == null) throw new IllegalArgumentException();
         drainDeadRefs();
         OwnerRef ref = new OwnerRef(owner, refQueue);
-        Entry<DeltaListener> entry = new Entry<>(ref, (key, size, insert) -> {
+        Entry<DeltaListener> entry = new Entry<>(ref, (key, insert, changedAmount, newAmount) -> {
             @SuppressWarnings("unchecked") T target = (T) ref.get();
-            if (target != null) onDelta.accept(target, key, size, insert);
+            if (target != null) onDelta.accept(target, key, insert, changedAmount, newAmount);
             else drainDeadRefs();
         });
         deltaListeners.add(entry);
@@ -122,7 +122,7 @@ final class StorageEventBus
         }
     }
 
-    void fireDelta(IStackKey<?> key, long delta, boolean insert)
+    void fireDelta(IStackKey<?> key, boolean insert, long changedAmount, long newAmount)
     {
         if (deltaListeners.isEmpty()) return;
         drainDeadRefs();
@@ -130,7 +130,7 @@ final class StorageEventBus
         {
             try
             {
-                entry.listener().onDelta(key, delta, insert);
+                entry.listener().onDelta(key, insert, changedAmount, newAmount);
             }
             catch (RuntimeException ex)
             {

@@ -73,7 +73,7 @@ public class NetStorageCell implements StorageCell
     public long insert(AEKey what, long amount, Actionable mode, IActionSource source)
     {
         return AEHelper.fromAEKeyToIStack(what)
-                .map(stack -> Tx.runLong(mode.isSimulate(), tx -> storage.insertAmount(stack, amount, tx)))
+                .map(stack -> amount <= 0L ? 0L : Tx.runLong(mode.isSimulate(), tx -> amount - storage.insert(stack, amount, tx).amount()))
                 .orElse(0L);
     }
 
@@ -102,18 +102,15 @@ public class NetStorageCell implements StorageCell
     /**
      * 增量补丁：O(1) 更新 KeyCounter
      */
-    private void applyDelta(IStackKey<?> type, long size, boolean insert)
+    private void applyDelta(IStackKey<?> type, boolean insert, long changedAmount, long newAmount)
     {
         Optional<AEKey> keyOpt = AEHelper.fromIStackToAEKey(type);
         if (keyOpt.isEmpty()) return;
         AEKey key = keyOpt.get();
 
-        long cur = snapshot.get(key);
-        long next = insert ? (cur + size) : (cur - size);
-
-        if (next > 0)
+        if (newAmount > 0)
         {
-            snapshot.set(key, next);
+            snapshot.set(key, newAmount);
         }
         else
         {

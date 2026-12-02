@@ -33,29 +33,29 @@ public class ItemStackTypedHandler implements IItemHandler, IItemHandlerModifiab
     private int resolveItemSlot(int visibleSlot)
     {
         if (visibleSlot < 0) return -1;
-        SlotBucket itemBucket = handlerStorage.getBucketRaw(ITEM_TYPE);
+        SlotBucket itemBucket = handlerStorage.getBucket(ITEM_TYPE).orElse(null);
         return (itemBucket != null && visibleSlot < itemBucket.size()) ? itemBucket.get(visibleSlot) : -1;
     }
 
     private int resolveActualIndex(int visibleSlot)
     {
         if (visibleSlot < 0) return -1;
-        SlotBucket itemBucket = handlerStorage.getBucketRaw(ITEM_TYPE);
+        SlotBucket itemBucket = handlerStorage.getBucket(ITEM_TYPE).orElse(null);
         int items = itemBucket == null ? 0 : itemBucket.size();
         if (visibleSlot < items)
         {
             return itemBucket.get(visibleSlot);
         }
         int rest = visibleSlot - items;
-        SlotBucket emptyBucket = handlerStorage.getBucketRaw(EmptyStackKey.INSTANCE);
+        SlotBucket emptyBucket = handlerStorage.getBucket(EmptyStackKey.INSTANCE).orElse(null);
         return (emptyBucket != null && rest < emptyBucket.size()) ? emptyBucket.get(rest) : -1;
     }
 
     @Override
     public int getSlots()
     {
-        SlotBucket itemBucket = handlerStorage.getBucketRaw(ITEM_TYPE);
-        SlotBucket emptyBucket = handlerStorage.getBucketRaw(EmptyStackKey.INSTANCE);
+        SlotBucket itemBucket = handlerStorage.getBucket(ITEM_TYPE).orElse(null);
+        SlotBucket emptyBucket = handlerStorage.getBucket(EmptyStackKey.INSTANCE).orElse(null);
         return (itemBucket == null ? 0 : itemBucket.size()) + (emptyBucket == null ? 0 : emptyBucket.size());
     }
 
