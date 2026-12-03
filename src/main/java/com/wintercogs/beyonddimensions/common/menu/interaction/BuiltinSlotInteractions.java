@@ -204,11 +204,31 @@ public final class BuiltinSlotInteractions
         int rate = XpExchangeItem.getConversionRate();
         double level = XpUtil.levelAsDouble(c.player());
         int xp = BDMath.clampLongToInt(XpUtil.xpBetweenLevels(Math.max(level - levels, 0), level));
+        if (xp <= 0)
+            return;
         long fluidAmount = (long) xp * rate;
-        KeyAmount remaining = Tx.commit(tx -> c.insert(fluid, fluidAmount, tx));
-        if (!remaining.isEmpty())
-            xp -= BDMath.clampLongToInt(remaining.amount() / rate);
-        c.player().giveExperiencePoints(-xp);
+        long depositedXp;
+        boolean committed = false;
+        try (Tx tx = Tx.openOrNested())
+        {
+            long inserted = c.insert(fluid, fluidAmount, tx);
+            depositedXp = Math.min(xp, inserted / rate);
+            if (depositedXp <= 0L)
+                return;
+            if (inserted == depositedXp * rate)
+            {
+                tx.commit();
+                committed = true;
+            }
+        }
+        if (!committed)
+        {
+            long exactFluid = depositedXp * rate;
+            long finalInserted = Tx.runLong(false, tx -> c.insert(fluid, exactFluid, tx));
+            depositedXp = Math.min(depositedXp, finalInserted / rate);
+        }
+        if (depositedXp > 0L)
+            c.player().giveExperiencePoints(-(int) depositedXp);
     }
 
     private static FluidStackKey xpFluid()
@@ -232,7 +252,7 @@ public final class BuiltinSlotInteractions
         IStackKey<?> key = c.clicked().key();
         IStackHandlerWrapper<Object> handler = wrapper(c.carried().copyWithCount(1), key.getTypeId(), CapabilityHelper.ItemCapabilityMap.get(key.getTypeId()));
         long amount = roundLimit(key.getVanillaMaxStackSize());
-        return handler != null && handler.getSlots() > 0 && handler.insert(key.copyStackWithCount(amount), true) < amount;
+        return handler != null && handler.getSlots() > 0 && handler.insert(key.copyStackWithCount(amount), true) > 0L;
     }
 
     // 手上的容器里有没有东西
@@ -365,7 +385,7 @@ public final class BuiltinSlotInteractions
     {
         ItemStack carried = c.carried();
         int count = c.isLeft() ? carried.getCount() : 1;
-        int inserted = count - (int) Tx.commit(tx -> c.insert(new ItemStackKey(carried), count, tx)).amount();
+        int inserted = Tx.runInt(false, tx -> (int) c.insert(new ItemStackKey(carried), count, tx));
         c.setCarried(carried.getCount() - inserted <= 0 ? ItemStack.EMPTY : carried.copyWithCount(carried.getCount() - inserted));
         return true;
     }
@@ -381,7 +401,7 @@ public final class BuiltinSlotInteractions
         {
             KeyAmount taken = c.extract(inSlot.key(), inSlot.amount(), tx);
             if (taken.key() instanceof ItemStackKey item
-                    && c.insert(new ItemStackKey(carried), carried.getCount(), tx).isEmpty())
+                    && c.insert(new ItemStackKey(carried), carried.getCount(), tx) == carried.getCount())
             {
                 tx.commit();
                 c.setCarried(item.copyStackWithCount(taken.amount()));
@@ -516,7 +536,8 @@ public final class BuiltinSlotInteractions
                 {
                     ItemStackKey key = new ItemStackKey(remaining);
                     int count = remaining.getCount();
-                    remaining.setCount((int) Tx.run(simulate, tx -> typed.safeInsert(key, count, tx)).amount());
+                    int inserted = Tx.runInt(simulate, tx -> (int) typed.safeInsert(key, count, tx));
+                    remaining.shrink(inserted);
                 }
             }
             else if (simulate)

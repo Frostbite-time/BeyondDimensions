@@ -73,7 +73,7 @@ public class NetStorageCell implements StorageCell
     public long insert(AEKey what, long amount, Actionable mode, IActionSource source)
     {
         return AEHelper.fromAEKeyToIStack(what)
-                .map(stack -> amount <= 0L ? 0L : Tx.runLong(mode.isSimulate(), tx -> amount - storage.insert(stack, amount, tx).amount()))
+                .map(stack -> amount <= 0L ? 0L : Tx.runLong(mode.isSimulate(), tx -> storage.insert(stack, amount, tx)))
                 .orElse(0L);
     }
 

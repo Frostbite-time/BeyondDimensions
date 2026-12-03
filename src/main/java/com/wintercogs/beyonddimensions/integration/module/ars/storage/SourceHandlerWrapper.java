@@ -46,19 +46,16 @@ public class SourceHandlerWrapper implements IStackHandlerWrapper<SourceType>
     @Override
     public long insert(int slot, SourceType stack, boolean sim)
     {
-        long amount = stack.getStackCount();
-        int insertAmount = (amount > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) amount;
-        int accepted = sourceCap.receiveSource(insertAmount, sim);
-        return amount - accepted;
+        return insert(stack, sim);
     }
 
     @Override
     public long insert(SourceType stack, boolean sim)
     {
         long amount = stack.getStackCount();
+        if (amount <= 0L) return 0L;
         int insertAmount = (amount > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) amount;
-        int accepted = sourceCap.receiveSource(insertAmount, sim);
-        return amount - accepted;
+        return sourceCap.receiveSource(insertAmount, sim);
     }
 
     @Override

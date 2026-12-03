@@ -165,7 +165,7 @@ public class XpExchangeItem extends NetedItem
                 boolean committed = false;
                 try (Tx tx = Tx.openOrNested())
                 {
-                    long acceptedUnits = toInsertUnits - storage.insert(xpKey, toInsertUnits, tx).amount();
+                    long acceptedUnits = storage.insert(xpKey, toInsertUnits, tx);
                     acceptedXp = Math.min(toRemoveXp, acceptedUnits / conversionRate);
                     if (acceptedXp <= 0L)
                         return;
@@ -178,7 +178,7 @@ public class XpExchangeItem extends NetedItem
                 if (!committed)
                 {
                     long exactUnits = acceptedXp * conversionRate;
-                    long finalAccepted = exactUnits - Tx.commit(tx -> storage.insert(xpKey, exactUnits, tx)).amount();
+                    long finalAccepted = Tx.runLong(false, tx -> storage.insert(xpKey, exactUnits, tx));
                     acceptedXp = Math.min(acceptedXp, finalAccepted / conversionRate);
                 }
                 if (acceptedXp > 0L)

@@ -139,9 +139,8 @@ public class MatterCompressionBall extends Item
                 {
                     IStackKey<?> keyToInsert = remainingKey;
                     long amountToInsert = remainingAmount;
-                    KeyAmount remaining = Tx.commit(tx -> networkStorage.insert(keyToInsert, amountToInsert, tx));
-                    remainingKey = remaining.key();
-                    remainingAmount = remaining.amount();
+                    long inserted = Tx.runLong(false, tx -> networkStorage.insert(keyToInsert, amountToInsert, tx));
+                    remainingAmount = amountToInsert - inserted;
                 }
 
                 if (remainingAmount > 0L && !remainingKey.isEmpty())

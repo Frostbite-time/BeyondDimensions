@@ -76,12 +76,11 @@ class ResourceTransferTxTest
         StackHandler pathological = new StackHandler(1)
         {
             @Override
-            public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
+            public long insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
             {
                 insertCalls.incrementAndGet();
                 long accept = Math.max(0L, amount - 1L);
-                super.insert(key, accept, tx);
-                return new KeyAmount(key, amount - accept);
+                return super.insert(key, accept, tx);
             }
         };
 
@@ -296,16 +295,15 @@ class ResourceTransferTxTest
         {
             KeyAmount parsed = key.fromStackObject(stack);
             if (slot != 0 || parsed == null || parsed.isEmpty() || !parsed.key().equals(key))
-                return parsed == null ? 0L : parsed.amount();
+                return 0L;
             long req = parsed.amount();
             if (sim && simInsertOverride >= 0L)
             {
-                long fakeAccept = Math.min(req, simInsertOverride);
-                return req - fakeAccept;
+                return Math.min(req, simInsertOverride);
             }
             long accept = Math.min(req, Math.max(0L, capacity - stored));
             if (!sim) stored += accept;
-            return req - accept;
+            return accept;
         }
 
         @Override
@@ -388,9 +386,9 @@ class ResourceTransferTxTest
             if (parsed == null || parsed.isEmpty()) return 0L;
             if (sim && fakeSimInsert >= 0L)
             {
-                return parsed.amount() - Math.min(parsed.amount(), fakeSimInsert);
+                return Math.min(parsed.amount(), fakeSimInsert);
             }
-            return Tx.runLong(sim, tx -> storage.insert(parsed.key(), parsed.amount(), tx).amount());
+            return Tx.runLong(sim, tx -> storage.insert(parsed.key(), parsed.amount(), tx));
         }
 
         @Override

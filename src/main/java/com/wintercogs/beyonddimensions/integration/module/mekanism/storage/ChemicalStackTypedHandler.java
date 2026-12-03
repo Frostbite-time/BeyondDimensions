@@ -161,7 +161,9 @@ public class ChemicalStackTypedHandler implements IChemicalHandler
         int actualIndex = resolveActualIndex(tank);
         if (actualIndex < 0) return stack.copy();
 
-        long rem = Tx.runLong(action.simulate(), tx -> handlerStorage.insert(actualIndex, new ChemicalStackKey(stack), stack.getAmount(), tx).amount());
+        long requested = stack.getAmount();
+        long inserted = Tx.runLong(action.simulate(), tx -> handlerStorage.insert(actualIndex, new ChemicalStackKey(stack), requested, tx));
+        long rem = requested - inserted;
         return (rem > 0) ? stack.copyWithAmount(rem) : ChemicalStack.EMPTY;
     }
 
@@ -188,7 +190,9 @@ public class ChemicalStackTypedHandler implements IChemicalHandler
     public ChemicalStack insertChemical(ChemicalStack stack, Action action)
     {
         if (stack.isEmpty()) return ChemicalStack.EMPTY;
-        long remaining = Tx.runLong(action.simulate(), tx -> handlerStorage.insert(new ChemicalStackKey(stack), stack.getAmount(), tx).amount());
+        long requested = stack.getAmount();
+        long inserted = Tx.runLong(action.simulate(), tx -> handlerStorage.insert(new ChemicalStackKey(stack), requested, tx));
+        long remaining = requested - inserted;
         return (remaining > 0) ? stack.copyWithAmount(remaining) : ChemicalStack.EMPTY;
     }
 

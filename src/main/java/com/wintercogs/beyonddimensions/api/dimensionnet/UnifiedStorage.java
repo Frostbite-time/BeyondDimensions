@@ -95,10 +95,10 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
             }
 
             @Override
-            public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @Nullable Predicate<IStackKey<?>> admits, @NotNull TxContext tx)
+            public long insert(IStackKey<?> key, long amount, @Nullable Predicate<IStackKey<?>> admits, @NotNull TxContext tx)
             {
                 Objects.requireNonNull(tx);
-                return new KeyAmount(Objects.requireNonNullElse(key, EmptyStackKey.INSTANCE), Math.max(0L, amount));
+                return 0L;
             }
 
             @Override
@@ -205,7 +205,7 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
     }
 
     @Override
-    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         return insert(key, amount, (Predicate<IStackKey<?>>) null, tx);
     }
@@ -214,24 +214,23 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
      * 在事务中插入，并且只接收最终加入网络的每种资源都满足 admits 的部分，规则转换出的资源同样要满足。
      *
      * @param admits null 表示不限
-     * @return 余量，总是传入的那种资源
+     * @return 实际接收并插入的数量（{@code 0} 表示未接收）
      */
-    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @Nullable Predicate<IStackKey<?>> admits, @NotNull TxContext tx)
+    public long insert(IStackKey<?> key, long amount, @Nullable Predicate<IStackKey<?>> admits, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
         checkNotPlanning();
         if (key == null || key.isEmpty() || amount <= 0L)
-            return new KeyAmount(Objects.requireNonNullElse(key, EmptyStackKey.INSTANCE), Math.max(0L, amount));
+            return 0L;
         // 没有网络的空存储不走规则，免得销毁类规则在没有网络时吞掉东西
         if (net == null || !StorageTransaction.hasInsertRule(key))
         {
             if (admits != null && !admits.test(key))
-                return new KeyAmount(key, amount);
+                return 0L;
             return super.insert(key, amount, tx);
         }
         StorageTransaction ruleExec = new StorageTransaction(this, admits);
-        long accepted = ruleExec.insert(key, amount, tx);
-        return new KeyAmount(key, amount - accepted);
+        return ruleExec.insert(key, amount, tx);
     }
 
     @Override
@@ -300,11 +299,11 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
     }
 
     /**
-     * 不经过规则加入，返回没放下的数量，仅供规则执行器在活跃事务内调用
+     * 不经过规则加入，返回实际加入的数量，仅供规则执行器在活跃事务内调用
      */
     long addWithoutRules(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return super.insert(key, amount, tx).amount();
+        return super.insert(key, amount, tx);
     }
 
     /**

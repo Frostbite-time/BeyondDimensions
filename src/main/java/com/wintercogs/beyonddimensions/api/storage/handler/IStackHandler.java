@@ -73,25 +73,25 @@ public interface IStackHandler
     void setStackDirectly(int slot, IStackKey<?> key, long amount, boolean notify);
 
     /**
-     * 在事务中尝试将指定数量的堆叠插入指定槽位，返回未放入的余量。
+     * 在事务中尝试将指定数量的堆叠插入指定槽位，返回实际插入的数量。
      *
      * @param slot   槽位索引
      * @param key    资源键
-     * @param amount 插入数量
+     * @param amount 请求插入数量
      * @param tx     当前活跃事务上下文
-     * @return 未放入的剩余堆叠
+     * @return 实际插入的数量（{@code 0} 表示未插入任何数量）
      */
-    @NotNull KeyAmount insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx);
+    long insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx);
 
     /**
-     * 在事务中尝试插入指定数量的堆叠，返回未放入的余量。
+     * 在事务中尝试插入指定数量的堆叠，返回实际插入的数量。
      *
      * @param key    资源键
-     * @param amount 插入数量
+     * @param amount 请求插入数量
      * @param tx     当前活跃事务上下文
-     * @return 未放入的剩余堆叠
+     * @return 实际插入的数量（{@code 0} 表示未插入任何数量）
      */
-    @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx);
+    long insert(IStackKey<?> key, long amount, @NotNull TxContext tx);
 
     /**
      * 在事务中尝试从指定槽位提取指定数量的堆叠，返回实际提取到的堆叠。

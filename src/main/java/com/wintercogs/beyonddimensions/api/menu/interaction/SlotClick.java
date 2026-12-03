@@ -253,15 +253,15 @@ public final class SlotClick
     }
 
     /**
-     * 在事务中存入资源，返回没能存入的部分。存储网格存进整个网络，有序槽只存进这一格
+     * 在事务中存入资源，返回实际存入的数量。存储网格存进整个网络，有序槽只存进这一格
      */
-    public KeyAmount insert(IStackKey<?> key, long amount, TxContext tx)
+    public long insert(IStackKey<?> key, long amount, TxContext tx)
     {
         return switch (kind)
         {
             case STORAGE -> typed.getStorage().insert(key, amount, tx);
             case ORDERED -> typed.getStorage().insert(typed.getSlotIndex(), key, amount, tx);
-            case FLAG, VANILLA -> new KeyAmount(key, amount);
+            case FLAG, VANILLA -> 0L;
         };
     }
 

@@ -159,7 +159,7 @@ class StorageCoreTxTest
                 assertTrue(handler.hasStack(b));
             }
             assertFalse(handler.hasStack(b));
-            assertEquals(0L, handler.insert(a, 4L, root).amount());
+            assertEquals(4L, handler.insert(a, 4L, root));
         });
 
         assertEquals(List.of("-6=>4:" + a), deltas);
@@ -224,8 +224,8 @@ class StorageCoreTxTest
 
         // 批量多槽插入一次根提交仅触发 1 次 onChange
         Tx.commitVoid(tx -> {
-            assertEquals(0L, handler.insert(a, 100, tx).amount());
-            assertEquals(0L, handler.insert(b, 30, tx).amount());
+            assertEquals(100L, handler.insert(a, 100, tx));
+            assertEquals(30L, handler.insert(b, 30, tx));
         });
         assertEquals(1, changes.get());
         assertEquals(64L, handler.getStackBySlot(0).amount());
@@ -258,10 +258,12 @@ class StorageCoreTxTest
 
         // RestrictedStackHandler：只进不出 & 共享同一底层事务
         RestrictedStackHandler inputOnly = new RestrictedStackHandler(handler, true, false);
+        RestrictedStackHandler extractOnly = new RestrictedStackHandler(handler, false, true);
         try (Tx tx = Tx.openRoot())
         {
             assertTrue(inputOnly.extract(0, 10, tx).isEmpty());
-            assertEquals(0L, inputOnly.insert(b, 10, tx).amount());
+            assertEquals(10L, inputOnly.insert(b, 10, tx));
+            assertEquals(0L, extractOnly.insert(b, 10, tx));
             assertEquals(40L, handler.getStackBySlot(bSlot).amount());
             // 不 commit 自动回滚底层 delegate
         }
@@ -288,8 +290,8 @@ class StorageCoreTxTest
         long startNs = System.nanoTime();
         for (int i = 0; i < 2_000; i++)
         {
-            long rem = Tx.runLong(true, tx -> handler.insert(hot, 64L, tx).amount());
-            assertEquals(0L, rem);
+            long inserted = Tx.runLong(true, tx -> handler.insert(hot, 64L, tx));
+            assertEquals(64L, inserted);
         }
         long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
         assertEquals(100L, handler.getStackByKey(hot).amount());
@@ -498,7 +500,7 @@ class StorageCoreTxTest
         onChangeCount.set(0);
         Tx.commitVoid(tx -> {
             assertEquals(10L, handler.extract(a, 10L, false, tx).amount());
-            assertEquals(0L, handler.insert(a, 4L, tx).amount());
+            assertEquals(4L, handler.insert(a, 4L, tx));
         });
         assertEquals(1, onChangeCount.get());
         assertEquals(1010L, handler.getCreationTime(a));
@@ -508,7 +510,7 @@ class StorageCoreTxTest
         onChangeCount.set(0);
         Tx.commitVoid(tx -> {
             assertEquals(4L, handler.extract(a, 4L, false, tx).amount());
-            assertEquals(0L, handler.insert(a, 4L, tx).amount());
+            assertEquals(4L, handler.insert(a, 4L, tx));
         });
         assertEquals(0, onChangeCount.get());
         assertEquals(1010L, handler.getCreationTime(a));

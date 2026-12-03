@@ -21,12 +21,7 @@ public class EnergyStackTypedHandler implements IEnergyStorage
     public int receiveEnergy(int count, boolean simulate)
     {
         if (count <= 0) return 0;
-        try (Tx tx = Tx.openOrNested())
-        {
-            int inserted = (int) (count - handlerStorage.insert(EnergyStackKey.INSTANCE, count, tx).amount());
-            if (!simulate) tx.commit();
-            return inserted;
-        }
+        return Tx.runInt(simulate, tx -> (int) handlerStorage.insert(EnergyStackKey.INSTANCE, count, tx));
     }
 
     @Override

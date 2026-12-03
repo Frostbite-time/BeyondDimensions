@@ -51,29 +51,29 @@ public interface IStackHandlerWrapper<T>
     boolean isStackValid(int slot, T stack);
 
     /**
-     * 向指定的槽位，插入指定的堆叠，返回剩余量
+     * 向指定的槽位插入指定的堆叠，返回实际插入量。
      *
      * @param slot  槽位索引
      * @param stack 指定堆叠
      * @param sim   是否为模拟操作
-     * @return 理论剩余量
+     * @return 理论/实际插入量（{@code 0} 表示未插入）
      */
     long insert(int slot, T stack, boolean sim);
 
     /**
-     * 向容器内插入指定的堆叠，返回剩余量。
+     * 向容器内插入指定的堆叠，返回实际插入量。
      * <p>
      * <b>模拟精度说明：</b>真实执行（{@code sim == false}）可正常使用；但对于底层不提供整容器模拟原语的能力接口
      * （如 {@code IItemHandler}），包装实现只能逐槽调用单槽模拟并累加结果。当目标容器存在跨槽共享容量池、总重上限或其他全局约束时，
-     * {@code sim == true} 可能高估实际可接收量（即返回的理论剩余量偏低）。调用方不应假设真实执行一定能接收全部模拟量，
-     * 必须妥善处理真实写入后产生的剩余量。
+     * {@code sim == true} 可能高估实际可接收量（即返回的理论插入量偏高）。调用方不应假设真实执行一定能接收全部模拟量，
+     * 必须以真实写入返回值为准并妥善处理未写入部分。
      *
      * @param stack 指定堆叠
      * @param sim   是否为模拟操作
-     * @return 理论剩余量（部分容器在 {@code sim == true} 时可能偏低，即模拟接收量偏高）
+     * @return 理论/实际插入量（部分容器在 {@code sim == true} 时可能偏高）
      * @deprecated 此方法仍会长期保留，此处标注 {@code @Deprecated} 仅用于提示编译器发出警告：
-     * {@code sim == true} 在极少数跨槽共享容量/约束的容器上模拟接收量可能偏高；真实执行（{@code sim == false}）不受此影响，
-     * 调用方需妥善处理真实写入后的剩余量。
+     * {@code sim == true} 在极少数跨槽共享容量/约束的容器上模拟插入量可能偏高；真实执行（{@code sim == false}）不受此影响，
+     * 调用方需以真实写入返回值为准并妥善处理未写入部分。
      */
     @Deprecated
     long insert(T stack, boolean sim);

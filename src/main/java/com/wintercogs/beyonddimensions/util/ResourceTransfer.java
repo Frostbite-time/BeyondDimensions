@@ -166,8 +166,7 @@ public final class ResourceTransfer
                 concreteKey = taken.key();
                 useFuzzy = false;
 
-                long left = insertHandler(target, targetSlot, concreteKey, taken.amount(), sub).amount();
-                long accepted = Math.clamp(taken.amount() - left, 0L, taken.amount());
+                long accepted = Math.clamp(insertHandler(target, targetSlot, concreteKey, taken.amount(), sub), 0L, taken.amount());
                 if (accepted == taken.amount())
                 {
                     sub.commit();
@@ -308,7 +307,7 @@ public final class ResourceTransfer
             request = amount;
         }
 
-        long cap = request - insertWrapper(target, targetSlot, concreteKey, request, true);
+        long cap = insertWrapper(target, targetSlot, concreteKey, request, true);
         if (cap <= 0L)
             return new KeyAmount(concreteKey, 0L);
 
@@ -316,12 +315,13 @@ public final class ResourceTransfer
         if (taken.isEmpty())
             return EMPTY;
 
-        long left = insertWrapper(target, targetSlot, taken.key(), taken.amount(), false);
+        long placed = insertWrapper(target, targetSlot, taken.key(), taken.amount(), false);
+        long left = taken.amount() - placed;
         if (left > 0L)
         {
             commitRoot(tx -> insertHandler(source, sourceSlot, taken.key(), left, tx));
         }
-        return new KeyAmount(taken.key(), taken.amount() - left);
+        return new KeyAmount(taken.key(), placed);
     }
 
     /* ======================== 3. S -> T ======================== */
@@ -423,10 +423,7 @@ public final class ResourceTransfer
         if (offered <= 0L)
             return new KeyAmount(key, 0L);
 
-        long fits = simulateRootLong(tx -> {
-            long left = insertHandler(target, targetSlot, key, offered, tx).amount();
-            return Math.clamp(offered - left, 0L, offered);
-        });
+        long fits = simulateRootLong(tx -> Math.clamp(insertHandler(target, targetSlot, key, offered, tx), 0L, offered));
         if (fits <= 0L)
             return new KeyAmount(key, 0L);
 
@@ -434,12 +431,13 @@ public final class ResourceTransfer
         if (taken <= 0L)
             return new KeyAmount(key, 0L);
 
-        long left = commitRootLong(tx -> Math.clamp(insertHandler(target, targetSlot, key, taken, tx).amount(), 0L, taken));
+        long placed = commitRootLong(tx -> Math.clamp(insertHandler(target, targetSlot, key, taken, tx), 0L, taken));
+        long left = taken - placed;
         if (left > 0L)
         {
             insertWrapper(source, sourceSlot, key, left, false);
         }
-        return new KeyAmount(key, taken - left);
+        return new KeyAmount(key, placed);
     }
 
     /* ======================== 4. S -> S ======================== */
@@ -537,7 +535,7 @@ public final class ResourceTransfer
         if (offered <= 0L)
             return new KeyAmount(key, 0L);
 
-        long fits = offered - insertWrapper(target, targetSlot, key, offered, true);
+        long fits = insertWrapper(target, targetSlot, key, offered, true);
         if (fits <= 0L)
             return new KeyAmount(key, 0L);
 
@@ -545,12 +543,13 @@ public final class ResourceTransfer
         if (taken <= 0L)
             return new KeyAmount(key, 0L);
 
-        long left = insertWrapper(target, targetSlot, key, taken, false);
+        long placed = insertWrapper(target, targetSlot, key, taken, false);
+        long left = taken - placed;
         if (left > 0L)
         {
             insertWrapper(source, sourceSlot, key, left, false);
         }
-        return new KeyAmount(key, taken - left);
+        return new KeyAmount(key, placed);
     }
 
     /* ======================== 内部原语适配 ======================== */
@@ -605,13 +604,13 @@ public final class ResourceTransfer
      * @param key        要写入的资源键
      * @param amount     要写入的数量
      * @param tx         当前事务上下文
-     * @return <b>未能写入的剩余量</b>（全部写入时数量为 0；槽位越界时原样返回 {@code amount}）
+     * @return <b>实际写入的数量</b>（{@code 0} 表示未写入或槽位越界）
      */
-    private static KeyAmount insertHandler(IStackHandler target,
-                                           int targetSlot,
-                                           IStackKey<?> key,
-                                           long amount,
-                                           TxContext tx)
+    private static long insertHandler(IStackHandler target,
+                                      int targetSlot,
+                                      IStackKey<?> key,
+                                      long amount,
+                                      TxContext tx)
     {
         if (targetSlot < 0)
         {
@@ -619,7 +618,7 @@ public final class ResourceTransfer
         }
         if (targetSlot >= target.getSlots())
         {
-            return new KeyAmount(key, amount);
+            return 0L;
         }
         return target.insert(targetSlot, key, amount, tx);
     }
@@ -629,15 +628,14 @@ public final class ResourceTransfer
      * <p>
      * <b>数量截断保护：</b>部分资源类型（如物品、流体）的堆叠对象内部数量为 {@code int}，
      * 本方法按 {@link IStackKey#getMaxStackObjectAmount()} 预先钳制本次发送量 {@code sent}，
-     * 以 {@code accepted = sent - clampedLeft} 计算真实接收量并换算为相对 {@code amount} 的剩余量，
-     * 防止大数请求下因堆叠截断而误算接收量。
+     * 并将底层返回的插入量钳制在 {@code [0, sent]}，防止大数请求下因堆叠截断而误算接收量。
      *
      * @param wrapper 模拟式外部容器
      * @param slot    槽位索引（{@code < 0} 表示整容器，{@code >= 0} 表示指定槽位）
      * @param key     要写入的资源键（类型 id 与 {@code wrapper} 不匹配时拒绝写入）
      * @param amount  期望写入的数量
      * @param sim     {@code true} 仅模拟，{@code false} 真实写入
-     * @return <b>相对 {@code amount} 的未写入剩余量</b>（范围恒在 {@code [0, amount]}）
+     * @return <b>实际写入的数量</b>（范围恒在 {@code [0, amount]}）
      */
     @SuppressWarnings({"unchecked", "deprecation"})
     private static long insertWrapper(IStackHandlerWrapper<?> wrapper,
@@ -647,20 +645,18 @@ public final class ResourceTransfer
                                       boolean sim)
     {
         if (amount <= 0L || key.isEmpty() || !wrapper.getTypeId().equals(key.getTypeId()))
-            return amount;
+            return 0L;
         if (slot >= 0 && slot >= wrapper.getSlots())
-            return amount;
+            return 0L;
 
         long sent = Math.min(amount, key.getMaxStackObjectAmount());
         if (sent <= 0L)
-            return amount;
+            return 0L;
 
         Object stack = key.copyStackWithCount(sent);
         IStackHandlerWrapper<Object> raw = (IStackHandlerWrapper<Object>) wrapper;
-        long rawLeft = slot >= 0 ? raw.insert(slot, stack, sim) : raw.insert(stack, sim);
-        long clampedLeft = Math.clamp(rawLeft, 0L, sent);
-        long accepted = sent - clampedLeft;
-        return amount - accepted;
+        long rawInserted = slot >= 0 ? raw.insert(slot, stack, sim) : raw.insert(stack, sim);
+        return Math.clamp(rawInserted, 0L, sent);
     }
 
     /**

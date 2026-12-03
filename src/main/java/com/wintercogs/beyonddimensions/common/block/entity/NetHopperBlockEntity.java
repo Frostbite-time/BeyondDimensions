@@ -170,7 +170,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
                     {
                         try (Tx tx = Tx.openOrNested())
                         {
-                            if (storage.insert(itemKey, itemStack.getCount(), tx).isEmpty())
+                            if (storage.insert(itemKey, itemStack.getCount(), tx) == itemStack.getCount())
                             {
                                 tx.commit();
                                 itemEntity.discard();
@@ -196,7 +196,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
 
                         try (Tx tx = Tx.openOrNested())
                         {
-                            if (storage.insert(xpKey, xpFluid, tx).isEmpty())
+                            if (storage.insert(xpKey, xpFluid, tx) == xpFluid)
                             {
                                 tx.commit();
                                 orb.discard();
@@ -331,7 +331,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
                         boolean accepted;
                         try (Tx tx = Tx.openOrNested())
                         {
-                            accepted = storage.insert(fluidKey, extracted.getAmount(), tx).isEmpty();
+                            accepted = storage.insert(fluidKey, extracted.getAmount(), tx) == extracted.getAmount();
                             if (accepted) tx.commit();
                         }
                         if (accepted)

@@ -45,22 +45,26 @@ public class ItemHandlerWrapper implements IStackHandlerWrapper<ItemStack>
     }
 
     @Override
-    public long insert(int slot, ItemStack Stack, boolean sim)
+    public long insert(int slot, ItemStack stack, boolean sim)
     {
-        return itemHandler.insertItem(slot, Stack, sim).getCount();
+        if (stack.isEmpty()) return 0L;
+        return stack.getCount() - itemHandler.insertItem(slot, stack, sim).getCount();
     }
 
     @Override
     public long insert(ItemStack stack, boolean sim)
     {
+        if (stack.isEmpty()) return 0L;
+        int original = stack.getCount();
+        ItemStack remaining = stack;
         // 遍历每个槽位进行插入
         for (int i = 0; i < getSlots(); i++)
         {
-            stack = itemHandler.insertItem(i, stack, sim);
-            if (stack.isEmpty())
-                return 0;
+            remaining = itemHandler.insertItem(i, remaining, sim);
+            if (remaining.isEmpty())
+                return original;
         }
-        return stack.getCount();
+        return original - remaining.getCount();
     }
 
     @Override

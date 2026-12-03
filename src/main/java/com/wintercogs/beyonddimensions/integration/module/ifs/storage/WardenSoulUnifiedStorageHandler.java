@@ -50,7 +50,7 @@ public class WardenSoulUnifiedStorageHandler implements ISoulHandler
     public int fill(int amount, Action action)
     {
         if (amount <= 0) return 0;
-        return Tx.runInt(action.simulate(), tx -> (int) (amount - storage.insert(WardenSoulStackKey.INSTANCE, amount, tx).amount()));
+        return Tx.runInt(action.simulate(), tx -> (int) storage.insert(WardenSoulStackKey.INSTANCE, amount, tx));
     }
 
     // 返回提取量

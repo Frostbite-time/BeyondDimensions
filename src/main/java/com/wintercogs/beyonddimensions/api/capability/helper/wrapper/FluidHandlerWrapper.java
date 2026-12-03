@@ -60,13 +60,8 @@ public class FluidHandlerWrapper implements IStackHandlerWrapper<FluidStack>
     @Override
     public long insert(FluidStack stack, boolean sim)
     {
-        int currentNum = stack.getAmount();
-        int insert;
-        if (sim)
-            insert = fluidHandler.fill(stack, IFluidHandler.FluidAction.SIMULATE);
-        else
-            insert = fluidHandler.fill(stack, IFluidHandler.FluidAction.EXECUTE);
-        return stack.copyWithAmount(currentNum - insert).getAmount();
+        if (stack.isEmpty()) return 0L;
+        return fluidHandler.fill(stack, sim ? IFluidHandler.FluidAction.SIMULATE : IFluidHandler.FluidAction.EXECUTE);
     }
 
     @Override

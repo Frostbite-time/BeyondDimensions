@@ -71,10 +71,10 @@ public class ChemicalUnifiedStorageHandler implements IChemicalHandler
     {
         if (stack.isEmpty())
             return ChemicalStack.EMPTY;
-        long remaining = Tx.runLong(action.simulate(), tx -> storage.insert(new ChemicalStackKey(stack), stack.getAmount(), tx).amount());
-        if (remaining > 0)
-            return stack.copyWithAmount(remaining);
-        return ChemicalStack.EMPTY;// 始终全部插入
+        long requested = stack.getAmount();
+        long inserted = Tx.runLong(action.simulate(), tx -> storage.insert(new ChemicalStackKey(stack), requested, tx));
+        long remaining = requested - inserted;
+        return remaining > 0 ? stack.copyWithAmount(remaining) : ChemicalStack.EMPTY;
     }
 
     // 尝试从指定槽位提取指定数量化学品
@@ -93,10 +93,10 @@ public class ChemicalUnifiedStorageHandler implements IChemicalHandler
     {
         if (stack.isEmpty())
             return ChemicalStack.EMPTY;
-        long remaining = Tx.runLong(action.simulate(), tx -> storage.insert(new ChemicalStackKey(stack), stack.getAmount(), tx).amount());
-        if (remaining > 0)
-            return stack.copyWithAmount(remaining);
-        return ChemicalStack.EMPTY;// 始终全部插入
+        long requested = stack.getAmount();
+        long inserted = Tx.runLong(action.simulate(), tx -> storage.insert(new ChemicalStackKey(stack), requested, tx));
+        long remaining = requested - inserted;
+        return remaining > 0 ? stack.copyWithAmount(remaining) : ChemicalStack.EMPTY;
     }
 
     // 从第一个槽位提取指定化学品

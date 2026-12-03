@@ -48,29 +48,17 @@ public class EnergyHandlerWrapper implements IStackHandlerWrapper<EnergyType>
     @Override
     public long insert(int slot, EnergyType stack, boolean sim)
     {
-        long amount = stack.getStackCount();
-        // 确保请求的插入量在int范围内（Max: 2,147,483,647）
-        int insertAmount = (amount > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) amount;
-
-        // 接收能量并获取实际接受量
-        int accepted = energyStorage.receiveEnergy(insertAmount, sim);
-
-        // 计算未接收的余量 = 请求总量 - 实际接受量
-        return amount - accepted;
+        return insert(stack, sim);
     }
 
     @Override
     public long insert(EnergyType stack, boolean sim)
     {
         long amount = stack.getStackCount();
+        if (amount <= 0L) return 0L;
         // 确保请求的插入量在int范围内（Max: 2,147,483,647）
         int insertAmount = (amount > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) amount;
-
-        // 接收能量并获取实际接受量
-        int accepted = energyStorage.receiveEnergy(insertAmount, sim);
-
-        // 计算未接收的余量 = 请求总量 - 实际接受量
-        return amount - accepted;
+        return energyStorage.receiveEnergy(insertAmount, sim);
     }
 
     @Override

@@ -87,15 +87,10 @@ public class ItemUnifiedStorageHandler implements IItemHandler, IItemHandlerModi
     public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack itemStack, boolean sim)
     {
         if (itemStack.isEmpty()) return ItemStack.EMPTY;
-        KeyAmount remaining;
-        try (Tx tx = Tx.openOrNested())
-        {
-            remaining = storage.insert(new ItemStackKey(itemStack), itemStack.getCount(), tx);
-            if (!sim) tx.commit();
-        }
-        if (!remaining.isEmpty() && remaining.toStack() instanceof ItemStack stack)
-            return stack;
-        return ItemStack.EMPTY;
+        int requested = itemStack.getCount();
+        long inserted = Tx.runLong(sim, tx -> storage.insert(new ItemStackKey(itemStack), requested, tx));
+        long remaining = requested - inserted;
+        return remaining <= 0L ? ItemStack.EMPTY : itemStack.copyWithCount((int) remaining);
     }
 
     @Override

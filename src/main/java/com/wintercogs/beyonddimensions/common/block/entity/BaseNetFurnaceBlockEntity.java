@@ -464,8 +464,8 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                         boolean movedOk;
                         try (Tx tx = Tx.openOrNested()) {
                             KeyAmount moved = inputStorageSlots.extract(from, move, tx);
-                            KeyAmount leftover = inputStorageSlots.insert(to, moved.key(), moved.amount(), tx);
-                            movedOk = leftover.isEmpty();
+                            long inserted = inputStorageSlots.insert(to, moved.key(), moved.amount(), tx);
+                            movedOk = inserted == moved.amount();
                             if (movedOk) tx.commit();
                         }
                         if (!movedOk) {
@@ -534,7 +534,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                     int returnCount = returnItem.getCount();
                     boolean consumed;
                     try (Tx tx = Tx.openOrNested()) {
-                        consumed = fuelReturnSlots.insert(returnKey, returnCount, tx).isEmpty();
+                        consumed = fuelReturnSlots.insert(returnKey, returnCount, tx) == returnCount;
                         if (consumed) {
                             fuelStorageSlots.extract(fuelItem, 1, false, tx);
                             tx.commit();
@@ -592,7 +592,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             // 在同一事务内尝试输出并扣除原料，放不下则自动回滚
             boolean smelted;
             try (Tx tx = Tx.openOrNested()) {
-                smelted = outputStorageSlots.insert(inputSlot, resultKey, resultCount, tx).isEmpty();
+                smelted = outputStorageSlots.insert(inputSlot, resultKey, resultCount, tx) == resultCount;
                 if (smelted) {
                     inputStorageSlots.extract(inputSlot, 1, tx);
                     tx.commit();
@@ -719,8 +719,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
         if (fluidAmount <= 0L) return;
 
         FluidStackKey xpFluidKey = new FluidStackKey(new FluidStack(BDFluids.XP_FLUID.source(), 1));
-        KeyAmount remaining = Tx.commit(tx -> storage.insert(xpFluidKey, fluidAmount, tx));
-        long insertedFluid = Math.max(0L, fluidAmount - Math.max(0L, remaining.amount()));
+        long insertedFluid = Tx.runLong(false, tx -> storage.insert(xpFluidKey, fluidAmount, tx));
         if (insertedFluid <= 0L) return;
 
         storedExperience = Math.max(0.0D, storedExperience - insertedFluid / (double) conversionRate);

@@ -13,7 +13,7 @@ and customize [storage rules](storage-rules.md). These scripts usually go in `ku
 | `UnifiedStorage` | The storage of a network |
 | `Tx` | Storage transaction handle (`Tx.commitVoid` / `Tx.commit` / `Tx.simulate`) |
 | `ItemStackKey`, `FluidStackKey`, `EnergyStackKey` | Resource keys |
-| `KeyAmount` | A key with an amount, returned by `insert` and `extract` |
+| `KeyAmount` | A key with an amount, returned by `extract` and storage lookups |
 | `UnifiedStorageRules`, `InsertPlan`, `ExtractPlan` | [Storage rules](storage-rules.md) |
 
 A key names one kind of resource, components included, without an amount:

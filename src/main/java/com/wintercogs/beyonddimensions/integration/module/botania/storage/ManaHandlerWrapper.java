@@ -51,21 +51,18 @@ public class ManaHandlerWrapper implements IStackHandlerWrapper<ManaType>
     @Override
     public long insert(int slot, ManaType stack, boolean sim)
     {
-        long manaInsert = Math.min(stack.getStackCount(), getCapacity(0) - getStackInSlot(0).getStackCount());
-        int actInsert = BDMath.clampLongToInt(manaInsert);
-        if (!sim)
-            container.receiveMana(actInsert);
-        return stack.getStackCount() - actInsert;
+        return insert(stack, sim);
     }
 
     @Override
     public long insert(ManaType stack, boolean sim)
     {
-        long manaInsert = Math.min(stack.getStackCount(), getCapacity(0) - getStackInSlot(0).getStackCount());
+        long room = Math.max(0L, getCapacity(0) - getStackInSlot(0).getStackCount());
+        long manaInsert = Math.min(Math.max(0L, stack.getStackCount()), room);
         int actInsert = BDMath.clampLongToInt(manaInsert);
-        if (!sim)
+        if (!sim && actInsert > 0)
             container.receiveMana(actInsert);
-        return stack.getStackCount() - actInsert; // 我也不知道插入了多少，但总之，就算有浪费也反不回来
+        return actInsert;
     }
 
     @Override

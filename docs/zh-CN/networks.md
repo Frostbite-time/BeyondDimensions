@@ -22,7 +22,7 @@
 
 | 方法 | 作用 |
 | --- | --- |
-| `insert(key, amount, tx)` | 在事务中存入至多 `amount` 个，返回未存入的部分（同一种资源） |
+| `insert(key, amount, tx)` | 在事务中存入至多 `amount` 个，返回实际存入的数量 |
 | `extract(key, amount, tx)` | 在事务中取出至多 `amount` 个，返回实际取出的部分 |
 | `extract(key, amount, true, tx)` | 同上，但忽略组件：取出网络中数量最多的变体 |
 | `getStackByKey(key)` | 网络中 `key` 的数量 |
@@ -38,7 +38,7 @@ if (net != null)
     UnifiedStorage storage = net.getUnifiedStorage();
     try (Tx tx = Tx.openOrNested())
     {
-        KeyAmount rest = storage.insert(new ItemStackKey(new ItemStack(Items.DIAMOND)), 64, tx);
+        long inserted = storage.insert(new ItemStackKey(new ItemStack(Items.DIAMOND)), 64, tx);
         KeyAmount water = storage.extract(new FluidStackKey(new FluidStack(Fluids.WATER, 1)), 4000, tx);
         KeyAmount energy = storage.extract(EnergyStackKey.INSTANCE, 100_000, tx);
         tx.commit();

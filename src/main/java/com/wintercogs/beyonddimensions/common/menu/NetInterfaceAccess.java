@@ -120,8 +120,8 @@ public interface NetInterfaceAccess extends Machine
                 KeyAmount stack = stackHandler.getStackBySlot(i);
                 if (stack.isEmpty())
                     continue;
-                // 余量总是格子里的资源：在同一事务里先放进网络，再从格子里扣掉放进去的数量
-                long accepted = stack.amount() - net.getUnifiedStorage().insert(stack.key(), stack.amount(), admits, tx).amount();
+                // 在同一事务里先放进网络，再从格子里扣掉实际放进去的数量
+                long accepted = net.getUnifiedStorage().insert(stack.key(), stack.amount(), admits, tx);
                 if (accepted > 0)
                 {
                     stackHandler.extract(i, accepted, tx);

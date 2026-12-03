@@ -36,13 +36,6 @@ public class RestrictedStackHandler extends StackHandler
         return allowsInput && allowsOutput;
     }
 
-    private static KeyAmount refused(@Nullable IStackKey<?> key, long amount)
-    {
-        return key == null || key.isEmpty() || amount <= 0L
-                ? new KeyAmount(EmptyStackKey.INSTANCE, 0L)
-                : new KeyAmount(key, amount);
-    }
-
     @Override
     List<KeyAmount> snapshotSlots()
     {
@@ -131,15 +124,15 @@ public class RestrictedStackHandler extends StackHandler
     }
 
     @Override
-    public @NotNull KeyAmount insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return allowsInput ? delegate.insert(slot, key, amount, tx) : refused(key, amount);
+        return allowsInput ? delegate.insert(slot, key, amount, tx) : 0L;
     }
 
     @Override
-    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
-        return allowsInput ? delegate.insert(key, amount, tx) : refused(key, amount);
+        return allowsInput ? delegate.insert(key, amount, tx) : 0L;
     }
 
     @Override

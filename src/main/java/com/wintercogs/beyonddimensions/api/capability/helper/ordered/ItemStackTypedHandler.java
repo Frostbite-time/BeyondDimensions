@@ -105,15 +105,10 @@ public class ItemStackTypedHandler implements IItemHandler, IItemHandlerModifiab
         int actualIndex = resolveActualIndex(slot);
         if (actualIndex < 0) return stack.copy();
 
-        KeyAmount rem;
-        try (Tx tx = Tx.openOrNested())
-        {
-            rem = handlerStorage.insert(actualIndex, new ItemStackKey(stack), stack.getCount(), tx);
-            if (!simulate) tx.commit();
-        }
-        if (rem.isEmpty()) return ItemStack.EMPTY;
-        Object leftover = rem.toStack();
-        return (leftover instanceof ItemStack is) ? is : stack.copy();
+        int requested = stack.getCount();
+        long inserted = Tx.runLong(simulate, tx -> handlerStorage.insert(actualIndex, new ItemStackKey(stack), requested, tx));
+        long leftover = requested - inserted;
+        return leftover <= 0L ? ItemStack.EMPTY : stack.copyWithCount((int) leftover);
     }
 
     @Override

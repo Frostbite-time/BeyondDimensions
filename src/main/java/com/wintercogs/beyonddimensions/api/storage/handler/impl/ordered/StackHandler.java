@@ -295,13 +295,13 @@ public class StackHandler implements IStackHandler
     }
 
     @Override
-    public @NotNull KeyAmount insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
         if (key == null || key.isEmpty() || amount <= 0L)
-            return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+            return 0L;
         if (slot < 0 || slot >= table.size || !isStackValid(slot, key))
-            return new KeyAmount(key, amount);
+            return 0L;
 
         IStackKey<?> curKey = table.keys[slot];
         long cap = Math.min(key.getVanillaMaxStackSize(), getSlotCapacity(slot));
@@ -309,32 +309,32 @@ public class StackHandler implements IStackHandler
         if (curKey == EmptyStackKey.INSTANCE)
         {
             long ins = Math.min(amount, cap);
-            if (ins <= 0L) return new KeyAmount(key, amount);
+            if (ins <= 0L) return 0L;
             journal.recordSlotMutation(tx, slot);
             table.replaceSlot(slot, key, ins);
-            return new KeyAmount(key, amount - ins);
+            return ins;
         }
 
         if (!curKey.equals(key))
         {
-            return new KeyAmount(key, amount);
+            return 0L;
         }
 
         long room = Math.max(0L, cap - table.amounts[slot]);
         long ins = Math.min(amount, room);
-        if (ins <= 0L) return new KeyAmount(key, amount);
+        if (ins <= 0L) return 0L;
 
         journal.recordAmountMutation(tx, slot);
         table.setAmount(slot, table.amounts[slot] + ins);
-        return new KeyAmount(key, amount - ins);
+        return ins;
     }
 
     @Override
-    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
         if (key == null || key.isEmpty() || amount <= 0L)
-            return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
+            return 0L;
 
         long left = amount;
         long vanillaMax = key.getVanillaMaxStackSize();
@@ -378,7 +378,7 @@ public class StackHandler implements IStackHandler
             }
         }
 
-        return new KeyAmount(key, left);
+        return amount - left;
     }
 
     @Override

@@ -46,21 +46,19 @@ public class ChemicalHandlerWrapper implements IStackHandlerWrapper<ChemicalStac
     }
 
     @Override
-    public long insert(int slot, ChemicalStack Stack, boolean sim)
+    public long insert(int slot, ChemicalStack stack, boolean sim)
     {
-        if (sim)
-            return chemicalHandler.insertChemical(slot, Stack, Action.SIMULATE).getAmount();
-        else
-            return chemicalHandler.insertChemical(slot, Stack, Action.EXECUTE).getAmount();
+        if (stack.isEmpty()) return 0L;
+        Action action = sim ? Action.SIMULATE : Action.EXECUTE;
+        return stack.getAmount() - chemicalHandler.insertChemical(slot, stack, action).getAmount();
     }
 
     @Override
     public long insert(ChemicalStack stack, boolean sim)
     {
-        if (sim)
-            return chemicalHandler.insertChemical(stack, Action.SIMULATE).getAmount();
-        else
-            return chemicalHandler.insertChemical(stack, Action.EXECUTE).getAmount();
+        if (stack.isEmpty()) return 0L;
+        Action action = sim ? Action.SIMULATE : Action.EXECUTE;
+        return stack.getAmount() - chemicalHandler.insertChemical(stack, action).getAmount();
     }
 
     @Override

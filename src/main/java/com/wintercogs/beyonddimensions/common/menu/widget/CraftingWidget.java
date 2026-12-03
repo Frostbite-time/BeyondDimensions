@@ -271,7 +271,9 @@ public class CraftingWidget extends MenuWidget implements BatchCraftWidget, Reci
     {
         if (toStorageFirst)
         {
-            stack.setCount((int) Tx.commit(tx -> storage.insert(new ItemStackKey(stack), stack.getCount(), tx)).amount());
+            int count = stack.getCount();
+            int inserted = Tx.runInt(false, tx -> (int) storage.insert(new ItemStackKey(stack), count, tx));
+            stack.shrink(inserted);
             if (!stack.isEmpty())
                 InventoryHelper.transferToPlayerInventory(player, stack);
         }
@@ -280,8 +282,9 @@ public class CraftingWidget extends MenuWidget implements BatchCraftWidget, Reci
             InventoryHelper.transferToPlayerInventory(player, stack);
             if (!stack.isEmpty())
             {
-                long remaining = Tx.commit(tx -> storage.insert(new ItemStackKey(stack), stack.getCount(), tx)).amount();
-                stack.setCount((int) remaining);
+                int count = stack.getCount();
+                int inserted = Tx.runInt(false, tx -> (int) storage.insert(new ItemStackKey(stack), count, tx));
+                stack.shrink(inserted);
             }
         }
         if (!stack.isEmpty())

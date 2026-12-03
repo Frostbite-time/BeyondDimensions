@@ -170,7 +170,7 @@ public class NetMagnetItem extends BaseMachineItem
 
                         try (Tx tx = Tx.openOrNested())
                         {
-                            if (storage.insert(xpStack, xpFluid, tx).isEmpty())
+                            if (storage.insert(xpStack, xpFluid, tx) == xpFluid)
                             {
                                 tx.commit();
                                 orb.discard();
@@ -253,8 +253,10 @@ public class NetMagnetItem extends BaseMachineItem
     {
         if (stack.isEmpty())
             return stack;
-        long left = Tx.commit(tx -> storage.insert(new ItemStackKey(stack), stack.getCount(), tx).amount());
-        return stack.copyWithCount((int) left);
+        int count = stack.getCount();
+        long inserted = Tx.runLong(false, tx -> storage.insert(new ItemStackKey(stack), count, tx));
+        long left = count - inserted;
+        return left <= 0L ? ItemStack.EMPTY : stack.copyWithCount((int) left);
     }
 
     @Override
@@ -404,7 +406,7 @@ public class NetMagnetItem extends BaseMachineItem
                         boolean accepted;
                         try (Tx tx = Tx.openOrNested())
                         {
-                            accepted = storage.insert(fluidKey, amount, tx).isEmpty();
+                            accepted = storage.insert(fluidKey, amount, tx) == amount;
                             if (accepted) tx.commit();
                         }
                         if (accepted)

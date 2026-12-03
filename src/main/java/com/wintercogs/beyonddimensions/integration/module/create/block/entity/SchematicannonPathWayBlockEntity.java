@@ -316,12 +316,12 @@ public class SchematicannonPathWayBlockEntity extends NetedBlockEntity
         @Override
         public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack itemStack, boolean simulate)
         {
-            KeyAmount remaining = com.wintercogs.beyonddimensions.api.storage.tx.Tx.run(simulate,
-                    tx -> net.getUnifiedStorage().insert(new ItemStackKey(itemStack), itemStack.getCount(), tx));
-            if (remaining.isEmpty()) return ItemStack.EMPTY;
-            if (!(remaining.key() instanceof ItemStackKey itemKey)) return ItemStack.EMPTY;
-
-            return itemKey.copyStackWithCount(remaining.amount());
+            if (itemStack.isEmpty()) return ItemStack.EMPTY;
+            int requested = itemStack.getCount();
+            long inserted = com.wintercogs.beyonddimensions.api.storage.tx.Tx.runLong(simulate,
+                    tx -> net.getUnifiedStorage().insert(new ItemStackKey(itemStack), requested, tx));
+            long remaining = requested - inserted;
+            return remaining <= 0L ? ItemStack.EMPTY : itemStack.copyWithCount((int) remaining);
         }
 
         @Override

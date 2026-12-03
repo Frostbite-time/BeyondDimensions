@@ -66,7 +66,7 @@ public class BD_RSExternalStorageProvider implements ExternalStorageProvider
         if (us == null) return 0L;
 
         return RSHelper.fromRSKeyToIStack(resourceKey)
-                .map(s -> Tx.runLong(action == Action.SIMULATE, tx -> amount - us.insert(s, amount, tx).amount()))
+                .map(s -> Tx.runLong(action == Action.SIMULATE, tx -> us.insert(s, amount, tx)))
                 .orElse(0L);
     }
 

@@ -12,7 +12,7 @@
 | `UnifiedStorage` | 网络的统一存储 |
 | `Tx` | 存储事务句柄（`Tx.commitVoid` / `Tx.commit` / `Tx.simulate`） |
 | `ItemStackKey`、`FluidStackKey`、`EnergyStackKey` | 资源键 |
-| `KeyAmount` | 资源及其数量，`insert` 和 `extract` 的返回值 |
+| `KeyAmount` | 资源及其数量，`extract` 和存储查询的返回值 |
 | `UnifiedStorageRules`、`InsertPlan`、`ExtractPlan` | [存储规则](storage-rules.md) |
 
 资源键表示一种资源（包含组件），不含数量：

@@ -126,7 +126,8 @@ public class AutoRefillResultSlot extends ResultSlot
                     if (remainderCount > 0)
                     {
                         int toInsert = remainderCount;
-                        remainderCount = Tx.runInt(false, tx -> (int) crafting.storage().insert(remainderKey, toInsert, tx).amount());
+                        int inserted = Tx.runInt(false, tx -> (int) crafting.storage().insert(remainderKey, toInsert, tx));
+                        remainderCount -= inserted;
                     }
                     // 随后填充玩家背包
                     if (remainderCount > 0)

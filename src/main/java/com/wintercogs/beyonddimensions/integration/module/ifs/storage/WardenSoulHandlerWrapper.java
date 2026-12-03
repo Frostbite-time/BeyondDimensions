@@ -47,21 +47,17 @@ public class WardenSoulHandlerWrapper implements IStackHandlerWrapper<WardenSoul
     @Override
     public long insert(int slot, WardenSoulType stack, boolean sim)
     {
-        long amount = stack.getStackCount();
-        int insertAmount = (amount > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) amount;
-        ISoulHandler.Action action = sim ? ISoulHandler.Action.SIMULATE : ISoulHandler.Action.EXECUTE;
-        int accepted = soulHandler.fill(insertAmount, action);
-        return amount - accepted;
+        return insert(stack, sim);
     }
 
     @Override
     public long insert(WardenSoulType stack, boolean sim)
     {
         long amount = stack.getStackCount();
+        if (amount <= 0L) return 0L;
         int insertAmount = (amount > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) amount;
         ISoulHandler.Action action = sim ? ISoulHandler.Action.SIMULATE : ISoulHandler.Action.EXECUTE;
-        int accepted = soulHandler.fill(insertAmount, action);
-        return amount - accepted;
+        return soulHandler.fill(insertAmount, action);
     }
 
     @Override

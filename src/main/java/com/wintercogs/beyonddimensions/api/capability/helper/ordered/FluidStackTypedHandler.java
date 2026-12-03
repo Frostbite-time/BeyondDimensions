@@ -76,12 +76,7 @@ public class FluidStackTypedHandler implements IFluidHandler
     {
         if (fluidStack.isEmpty()) return 0;
         int requested = fluidStack.getAmount();
-        try (Tx tx = Tx.openOrNested())
-        {
-            int filled = BDMath.clampLongToInt(requested - handlerStorage.insert(new FluidStackKey(fluidStack), requested, tx).amount());
-            if (!action.simulate()) tx.commit();
-            return filled;
-        }
+        return BDMath.clampLongToInt(Tx.runLong(action.simulate(), tx -> handlerStorage.insert(new FluidStackKey(fluidStack), requested, tx)));
     }
 
     @Override

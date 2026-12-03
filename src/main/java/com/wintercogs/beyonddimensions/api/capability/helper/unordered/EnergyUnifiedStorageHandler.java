@@ -33,12 +33,7 @@ public class EnergyUnifiedStorageHandler implements IEnergyStorage
     {
         if (!receives || count <= 0)
             return 0;
-        try (Tx tx = Tx.openOrNested())
-        {
-            int inserted = (int) (count - storage.insert(EnergyStackKey.INSTANCE, count, tx).amount());
-            if (!simulate) tx.commit();
-            return inserted;
-        }
+        return Tx.runInt(simulate, tx -> (int) storage.insert(EnergyStackKey.INSTANCE, count, tx));
     }
 
     @Override
@@ -46,12 +41,7 @@ public class EnergyUnifiedStorageHandler implements IEnergyStorage
     {
         if (!extracts || count <= 0)
             return 0;
-        try (Tx tx = Tx.openOrNested())
-        {
-            int extracted = (int) storage.extract(EnergyStackKey.INSTANCE, count, false, tx).amount();
-            if (!simulate) tx.commit();
-            return extracted;
-        }
+        return Tx.runInt(simulate, tx -> (int) storage.extract(EnergyStackKey.INSTANCE, count, false, tx).amount());
     }
 
     @Override

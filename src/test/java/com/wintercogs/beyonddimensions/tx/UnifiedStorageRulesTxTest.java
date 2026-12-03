@@ -77,8 +77,8 @@ class UnifiedStorageRulesTxTest
                 }));
 
         // 1. 模拟插入 7 个 ore：每个转换为 3 ingot + 1 slag，容量只够接收 3 个 ore
-        KeyAmount simLeft = Tx.simulate(tx -> storage.insert(ore, 7L, tx));
-        assertEquals(4L, simLeft.amount());
+        long simInserted = Tx.runLong(true, tx -> storage.insert(ore, 7L, tx));
+        assertEquals(3L, simInserted);
         assertTrue(storage.isEmpty(), "模拟回滚后存储必须保持为空");
         assertEquals(0, effectRuns.get(), "模拟回滚后 StorageEffect 绝不能运行");
 
@@ -87,8 +87,8 @@ class UnifiedStorageRulesTxTest
         {
             try (Tx inner = outer.openNested())
             {
-                KeyAmount left = storage.insert(ore, 7L, inner);
-                assertEquals(4L, left.amount());
+                long inserted = storage.insert(ore, 7L, inner);
+                assertEquals(3L, inserted);
                 assertEquals(9L, storage.getStackByKey(ingot).amount());
                 assertEquals(3L, storage.getStackByKey(slag).amount());
                 inner.commit();
@@ -100,8 +100,8 @@ class UnifiedStorageRulesTxTest
         assertEquals(0, effectRuns.get());
 
         // 3. 根事务提交：应成功接收 3 个 ore -> 9 ingot + 3 slag，且 Effect 追加 3 bonus
-        KeyAmount committedLeft = Tx.commit(tx -> storage.insert(ore, 7L, tx));
-        assertEquals(4L, committedLeft.amount());
+        long committedInserted = Tx.runLong(false, tx -> storage.insert(ore, 7L, tx));
+        assertEquals(3L, committedInserted);
         assertEquals(0L, storage.getStackByKey(ore).amount());
         assertEquals(9L, storage.getStackByKey(ingot).amount());
         assertEquals(3L, storage.getStackByKey(slag).amount());
@@ -125,13 +125,13 @@ class UnifiedStorageRulesTxTest
             Tx.commitVoid(tx -> storage.insert(cost, 8L, tx));
 
             // 模拟最多接收 3 个；实际请求其中任意更小数量都必须完整接收，且按实际数量扣费
-            KeyAmount simLeft = Tx.simulate(tx -> storage.insert(input, 7L, tx));
-            assertEquals(4L, simLeft.amount());
+            long simInserted = Tx.runLong(true, tx -> storage.insert(input, 7L, tx));
+            assertEquals(3L, simInserted);
             assertEquals(8L, storage.getStackByKey(cost).amount());
             assertTrue(storage.getStackByKey(output).isEmpty());
 
-            KeyAmount left = Tx.commit(tx -> storage.insert(input, amount, tx));
-            assertEquals(0L, left.amount());
+            long inserted = Tx.runLong(false, tx -> storage.insert(input, amount, tx));
+            assertEquals(amount, inserted);
             assertEquals(3L * amount, storage.getStackByKey(output).amount());
             assertEquals(8L - 2L * amount, storage.getStackByKey(cost).amount());
             assertEquals(0L, storage.getStackByKey(input).amount());
@@ -189,8 +189,8 @@ class UnifiedStorageRulesTxTest
         });
 
         // StorageTransaction 会捕获 RuntimeException 并作废本次操作
-        KeyAmount left = Tx.commit(tx -> storage.insert(bad, 5L, tx));
-        assertEquals(5L, left.amount());
+        long inserted = Tx.runLong(false, tx -> storage.insert(bad, 5L, tx));
+        assertEquals(0L, inserted);
         assertTrue(storage.isEmpty());
     }
 
@@ -236,13 +236,13 @@ class UnifiedStorageRulesTxTest
         addExtractRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "chain_energy_reserve"), energy,
                 req -> ExtractPlan.allow().keepAtLeast(req.key(), 1000L));
 
-        KeyAmount simLeft = Tx.simulate(tx -> storage.insert(a, 10L, tx));
-        assertEquals(7L, simLeft.amount());
+        long simInserted = Tx.runLong(true, tx -> storage.insert(a, 10L, tx));
+        assertEquals(3L, simInserted);
         assertEquals(1050L, storage.getStackByKey(energy).amount());
         assertTrue(effectLog.isEmpty());
 
-        KeyAmount left = Tx.commit(tx -> storage.insert(a, 10L, tx));
-        assertEquals(7L, left.amount());
+        long inserted = Tx.runLong(false, tx -> storage.insert(a, 10L, tx));
+        assertEquals(3L, inserted);
         assertEquals(0L, storage.getStackByKey(a).amount());
         assertEquals(0L, storage.getStackByKey(b).amount());
         assertEquals(0L, storage.getStackByKey(c).amount());
@@ -273,8 +273,8 @@ class UnifiedStorageRulesTxTest
                 storage.insert(b, 10L, tx);
             });
 
-            KeyAmount left = Tx.commit(tx -> storage.insert(x, reqAmount, tx));
-            assertEquals(reqAmount, left.amount(), "种类已满时请求 " + reqAmount + " 应保持单调一致地拒收");
+            long inserted = Tx.runLong(false, tx -> storage.insert(x, reqAmount, tx));
+            assertEquals(0L, inserted, "种类已满时请求 " + reqAmount + " 应保持单调一致地拒收");
             assertEquals(10L, storage.getStackByKey(a).amount());
             assertEquals(0L, storage.getStackByKey(c).amount());
         }
@@ -304,8 +304,8 @@ class UnifiedStorageRulesTxTest
 
         for (long reqAmount : new long[] {1L, 4L, 5L, 10L})
         {
-            KeyAmount left = Tx.commit(tx -> storage.insert(x, reqAmount, tx));
-            assertEquals(reqAmount, left.amount());
+            long inserted = Tx.runLong(false, tx -> storage.insert(x, reqAmount, tx));
+            assertEquals(0L, inserted);
             assertEquals(5L, storage.getStackByKey(a).amount());
             assertEquals(0L, storage.getStackByKey(b).amount());
         }
@@ -330,8 +330,8 @@ class UnifiedStorageRulesTxTest
         Tx.commitVoid(tx -> storage.setAmountByKey(e, 90L, tx));
 
         // 初始 90，每 1 单位净写入 2 个 e，封顶 100 -> 最多接收 5 个
-        KeyAmount simLeft = Tx.simulate(tx -> storage.insert(e, 10L, tx));
-        assertEquals(5L, simLeft.amount());
+        long simInserted = Tx.runLong(true, tx -> storage.insert(e, 10L, tx));
+        assertEquals(5L, simInserted);
 
         // 对 1..5 每一个更小请求都必须完整接收且保持单调连续
         for (long amount = 1L; amount <= 5L; amount++)
@@ -339,8 +339,8 @@ class UnifiedStorageRulesTxTest
             long reqAmount = amount;
             UnifiedStorage copy = new DimensionsNet(true).getUnifiedStorage();
             Tx.commitVoid(tx -> copy.setAmountByKey(e, 90L, tx));
-            KeyAmount left = Tx.commit(tx -> copy.insert(e, reqAmount, tx));
-            assertEquals(0L, left.amount());
+            long inserted = Tx.runLong(false, tx -> copy.insert(e, reqAmount, tx));
+            assertEquals(reqAmount, inserted);
             assertEquals(90L + 2L * reqAmount, copy.getStackByKey(e).amount());
         }
 
@@ -376,21 +376,21 @@ class UnifiedStorageRulesTxTest
         // 初始 995 < 保底 1000：无论请求 1、4、5、6 都一致拒收，不再出现“存 5 成功、存 4 失败”
         for (long reqAmount : new long[] {1L, 4L, 5L, 6L})
         {
-            KeyAmount left = Tx.commit(tx -> storage.insert(x, reqAmount, tx));
-            assertEquals(reqAmount, left.amount());
+            long inserted = Tx.runLong(false, tx -> storage.insert(x, reqAmount, tx));
+            assertEquals(0L, inserted);
             assertEquals(995L, storage.getStackByKey(x).amount());
         }
 
         // 初始 1005 > 保底 1000：可用扣减量 5 -> 最多 5，且 1..5 全部可完整接收（净 +amount）
         Tx.commitVoid(tx -> storage.setAmountByKey(x, 1005L, tx));
-        assertEquals(5L, Tx.simulate(tx -> storage.insert(x, 10L, tx)).amount());
+        assertEquals(5L, Tx.runLong(true, tx -> storage.insert(x, 10L, tx)));
         for (long amount = 1L; amount <= 5L; amount++)
         {
             long reqAmount = amount;
             UnifiedStorage copy = new DimensionsNet(true).getUnifiedStorage();
             Tx.commitVoid(tx -> copy.setAmountByKey(x, 1005L, tx));
-            KeyAmount left = Tx.commit(tx -> copy.insert(x, reqAmount, tx));
-            assertEquals(0L, left.amount());
+            long inserted = Tx.runLong(false, tx -> copy.insert(x, reqAmount, tx));
+            assertEquals(reqAmount, inserted);
             assertEquals(1005L + reqAmount, copy.getStackByKey(x).amount());
         }
     }
@@ -406,7 +406,7 @@ class UnifiedStorageRulesTxTest
         assertEquals(0L, empty.getSlotCapacity());
         assertEquals(0, empty.getSlotMaxSize());
 
-        assertEquals(10L, Tx.commit(tx -> empty.insert(a, 10L, tx)).amount());
+        assertEquals(0L, Tx.runLong(false, tx -> empty.insert(a, 10L, tx)));
         assertEquals(0L, empty.setAmountByKey(a, 100L, false));
         assertEquals(0L, empty.setAmountByKey(a, 100L, true));
         assertEquals(0L, Tx.runLong(false, tx -> empty.setAmountByKey(a, 100L, tx)));
@@ -439,13 +439,13 @@ class UnifiedStorageRulesTxTest
         assertEquals(3, storage.getSlots());
 
         // 已存在键 a 经规则存入应放行（newKeyCount == 0）
-        KeyAmount leftA = Tx.commit(tx -> storage.insert(a, 5L, tx));
-        assertEquals(0L, leftA.amount());
+        long insertedA = Tx.runLong(false, tx -> storage.insert(a, 5L, tx));
+        assertEquals(5L, insertedA);
         assertEquals(15L, storage.getAmountByKey(a));
 
         // 不存在的新键 d 经规则存入仍应被 slotMaxSize 拒收
-        KeyAmount leftD = Tx.commit(tx -> storage.insert(d, 5L, tx));
-        assertEquals(5L, leftD.amount());
+        long insertedD = Tx.runLong(false, tx -> storage.insert(d, 5L, tx));
+        assertEquals(0L, insertedD);
         assertFalse(storage.hasStack(d));
     }
 
@@ -465,8 +465,8 @@ class UnifiedStorageRulesTxTest
             return InsertPlan.store();
         });
 
-        assertEquals(5L, Tx.commit(tx -> storage.insert(badCap, 5L, tx)).amount());
-        assertEquals(5L, Tx.commit(tx -> storage.insert(badMax, 5L, tx)).amount());
+        assertEquals(0L, Tx.runLong(false, tx -> storage.insert(badCap, 5L, tx)));
+        assertEquals(0L, Tx.runLong(false, tx -> storage.insert(badMax, 5L, tx)));
         assertEquals(Long.MAX_VALUE, storage.getSlotCapacity());
         assertEquals(Integer.MAX_VALUE, storage.getSlotMaxSize());
     }
@@ -500,12 +500,12 @@ class UnifiedStorageRulesTxTest
         });
 
         // water 已有 1000，capStored(water, 3500) 余量 2500 -> 最多拆 2 个水桶（+2000 water, +2 emptyBucket）
-        KeyAmount bucketLeft = Tx.commit(tx -> storage.insert(bucket, 5L, tx));
-        assertEquals(3L, bucketLeft.amount());
+        long bucketInserted = Tx.runLong(false, tx -> storage.insert(bucket, 5L, tx));
+        assertEquals(2L, bucketInserted);
         assertEquals(3000L, storage.getAmountByKey(water));
         assertEquals(2L, storage.getAmountByKey(emptyBucket));
         // 直接存入 water 不受水桶规则的局部 capStored 限制
-        assertEquals(0L, Tx.commit(tx -> storage.insert(water, 5000L, tx)).amount());
+        assertEquals(5000L, Tx.runLong(false, tx -> storage.insert(water, 5000L, tx)));
         assertEquals(8000L, storage.getAmountByKey(water));
 
         // energy 已有 750，keepAtLeast(energy, 500) 可扣 250 -> 每提取 1 个 item 扣 100 -> 最多取 2 个 item
@@ -518,8 +518,8 @@ class UnifiedStorageRulesTxTest
         TestStackKey diamond = TestStackKey.of("keep_insert_diamond");
         addInsertRule(ResourceLocation.fromNamespaceAndPath("beyonddimensions_test", "insert_keep_energy"), diamond,
                 req -> InsertPlan.store().take(energy, 100L).keepAtLeast(energy, 400L));
-        KeyAmount diamondLeft = Tx.commit(tx -> storage.insert(diamond, 5L, tx));
-        assertEquals(4L, diamondLeft.amount());
+        long diamondInserted = Tx.runLong(false, tx -> storage.insert(diamond, 5L, tx));
+        assertEquals(1L, diamondInserted);
         assertEquals(1L, storage.getAmountByKey(diamond));
         assertEquals(450L, storage.getAmountByKey(energy));
     }

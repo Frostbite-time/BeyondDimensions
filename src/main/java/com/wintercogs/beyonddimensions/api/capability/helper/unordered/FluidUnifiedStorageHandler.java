@@ -64,12 +64,7 @@ public class FluidUnifiedStorageHandler implements IFluidHandler
         if (fluidStack.isEmpty())
             return 0;
         int allAmount = fluidStack.getAmount();
-        try (Tx tx = Tx.openOrNested())
-        {
-            int inserted = (int) (allAmount - storage.insert(new FluidStackKey(fluidStack), allAmount, tx).amount());
-            if (!fluidAction.simulate()) tx.commit();
-            return inserted;
-        }
+        return Tx.runInt(fluidAction.simulate(), tx -> (int) storage.insert(new FluidStackKey(fluidStack), allAmount, tx));
     }
 
     @Override

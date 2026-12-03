@@ -125,10 +125,12 @@ public class NetFeederItem extends BaseMachineItem
                         if (!remaining.isEmpty())
                         {
                             // 剩余堆叠插送回去
-                            KeyAmount remainingAgain = Tx.commit(tx -> storage.insert(new ItemStackKey(remaining), remaining.getCount(), tx));
-                            if (!remainingAgain.isEmpty()) //防止某些带NBT物品改变NBT导致存储的种类不够用
+                            int count = remaining.getCount();
+                            long inserted = Tx.runLong(false, tx -> storage.insert(new ItemStackKey(remaining), count, tx));
+                            long leftover = count - inserted;
+                            if (leftover > 0L) //防止某些带NBT物品改变NBT导致存储的种类不够用
                             {
-                                player.drop((ItemStack) remainingAgain.toStack(), false);
+                                player.drop(remaining.copyWithCount((int) leftover), false);
                             }
                         }
                     }

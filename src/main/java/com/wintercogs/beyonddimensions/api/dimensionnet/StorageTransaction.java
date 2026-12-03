@@ -531,7 +531,7 @@ final class StorageTransaction
                     if (addPerUnit > takePerUnit)
                     {
                         long netAdd = (addPerUnit - takePerUnit) * done;
-                        if (storage.addWithoutRules(key, netAdd, scope) > 0L)
+                        if (storage.addWithoutRules(key, netAdd, scope) < netAdd)
                         {
                             return 0L;
                         }

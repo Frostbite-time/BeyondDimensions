@@ -26,7 +26,7 @@ A network knows its ID (`getId()`), name (`getNetworkName()`, `setCustomName(nam
 
 | Method | Does |
 | --- | --- |
-| `insert(key, amount, tx)` | Stores up to `amount` in a transaction; returns the rest, as the same resource |
+| `insert(key, amount, tx)` | Stores up to `amount` in a transaction; returns how much was stored |
 | `extract(key, amount, tx)` | Takes up to `amount` in a transaction; returns what was taken |
 | `extract(key, amount, true, tx)` | The same, ignoring components: takes the variant the network holds most of |
 | `getStackByKey(key)` | How much of `key` the network holds |
@@ -43,7 +43,7 @@ if (net != null)
     UnifiedStorage storage = net.getUnifiedStorage();
     try (Tx tx = Tx.openOrNested())
     {
-        KeyAmount rest = storage.insert(new ItemStackKey(new ItemStack(Items.DIAMOND)), 64, tx);
+        long inserted = storage.insert(new ItemStackKey(new ItemStack(Items.DIAMOND)), 64, tx);
         KeyAmount water = storage.extract(new FluidStackKey(new FluidStack(Fluids.WATER, 1)), 4000, tx);
         KeyAmount energy = storage.extract(EnergyStackKey.INSTANCE, 100_000, tx);
         tx.commit();

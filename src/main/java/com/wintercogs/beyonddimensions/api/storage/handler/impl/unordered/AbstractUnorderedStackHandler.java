@@ -638,32 +638,29 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     }
 
     @Override
-    public @NotNull KeyAmount insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long insert(int slot, IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         return insert(key, amount, tx);
     }
 
     @Override
-    public @NotNull KeyAmount insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long insert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         Objects.requireNonNull(tx);
-        if (key == null || key.isEmpty()) return new KeyAmount(Objects.requireNonNullElse(key, EmptyStackKey.INSTANCE), Math.max(0L, amount));
-        long add = Math.max(0L, amount);
-        if (add == 0L) return new KeyAmount(key, 0L);
+        if (key == null || key.isEmpty() || amount <= 0L) return 0L;
 
         Entry entry = table.getRaw(key);
         boolean existed = entry != null && entry.isIndexed();
         if (!existed && table.slotCount() >= slotMaxSize)
         {
-            return new KeyAmount(key, add);
+            return 0L;
         }
 
         long current = existed ? entry.amount : 0L;
         long room = slotCapacity <= current ? 0L : (slotCapacity - current);
-        if (room <= 0L) return new KeyAmount(key, add);
+        if (room <= 0L) return 0L;
 
-        long actual = Math.min(room, add);
-        long leftover = add - actual;
+        long actual = Math.min(room, amount);
 
         if (existed)
         {
@@ -677,7 +674,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             entry.amount = actual;
             table.addToIndexes(entry);
         }
-        return new KeyAmount(key, leftover);
+        return actual;
     }
 
     @Override

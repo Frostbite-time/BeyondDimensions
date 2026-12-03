@@ -44,13 +44,13 @@ public class FlagStackTypedSlot extends AbstractStackTypedSlot
     }
 
     @Override
-    public KeyAmount safeInsert(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long safeInsert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         if (key != null && (key.isEmpty() || amount <= 0 || storage.isStackValid(theSlot, key)))
         {
             storage.setStackDirectly(theSlot, key, amount, tx);
         }
-        return new KeyAmount(EmptyStackKey.INSTANCE, amount);
+        return 0L;
     }
 
     @Override

@@ -55,23 +55,20 @@ public record VanillaSlotWrapper(Slot slot) implements IStackHandlerWrapper<Item
     @Override
     public long insert(int index, ItemStack stack, boolean sim)
     {
-        if (index != 0 || stack.isEmpty())
-            return stack.getCount();
-        if (!slot.mayPlace(stack))
-            return stack.getCount();
+        if (index != 0 || stack.isEmpty() || !slot.mayPlace(stack))
+            return 0L;
         if (sim)
         {
             ItemStack existing = slot.getItem();
             int slotCap = slot.getMaxStackSize(stack);
             int slotRoom = existing.isEmpty() ? slotCap : Math.max(0, slotCap - existing.getCount());
             if (slotRoom <= 0)
-                return stack.getCount();
+                return 0L;
             int containerAccepted = stack.getCount() - new InvWrapper(slot.container)
                     .insertItem(slot.getContainerSlot(), stack, true).getCount();
-            int accepted = Math.min(containerAccepted, slotRoom);
-            return stack.getCount() - accepted;
+            return Math.min(containerAccepted, slotRoom);
         }
-        return slot.safeInsert(stack.copy()).getCount();
+        return stack.getCount() - slot.safeInsert(stack.copy()).getCount();
     }
 
     @Override

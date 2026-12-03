@@ -35,14 +35,13 @@ public class DisorderedStackTypedSlot extends AbstractStackTypedSlot
     }
 
     @Override
-    public KeyAmount safeInsert(IStackKey<?> stack, long amount, @NotNull TxContext tx)
+    public long safeInsert(IStackKey<?> stack, long amount, @NotNull TxContext tx)
     {
         if (stack != null)
         {
             return storage.insert(stack, amount, tx);
         }
-        return new KeyAmount(ItemStackKey.EMPTY, 0);
-
+        return 0L;
     }
 
     @Override

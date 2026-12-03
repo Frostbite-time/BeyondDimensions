@@ -75,7 +75,7 @@ public class SourcePathwayBlockEntity extends NetedBlockEntity implements ISourc
         DimensionsNet net = getNet();
         if (net != null && amount > 0)
         {
-            return Tx.runInt(simulate, tx -> (int) (amount - net.getUnifiedStorage().insert(SourceStackKey.INSTANCE, amount, tx).amount()));
+            return Tx.runInt(simulate, tx -> (int) net.getUnifiedStorage().insert(SourceStackKey.INSTANCE, amount, tx));
         }
         return 0;
     }

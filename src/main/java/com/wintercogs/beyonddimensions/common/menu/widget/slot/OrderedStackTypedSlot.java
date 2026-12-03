@@ -36,13 +36,13 @@ public class OrderedStackTypedSlot extends AbstractStackTypedSlot
     }
 
     @Override
-    public KeyAmount safeInsert(IStackKey<?> key, long amount, @NotNull TxContext tx)
+    public long safeInsert(IStackKey<?> key, long amount, @NotNull TxContext tx)
     {
         if (key != null)
         {
             return storage.insert(theSlot, key, amount, tx);
         }
-        return new KeyAmount(ItemStackKey.EMPTY, 0);
+        return 0L;
     }
 
     @Override
