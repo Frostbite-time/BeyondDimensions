@@ -2,20 +2,18 @@
 
 package com.wintercogs.beyonddimensions.client.ui.network
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,29 +96,6 @@ class PrimaryNetScreen(menu: PrimaryNetSwitcherMenu, inventory: Inventory, title
                 onValueChange = { query = it },
                 placeholder = text.search,
                 leadingIcon = { OreIcon(OreGlyph.MagnifyingGlass) },
-                trailingIcon =
-                    if (query.isNotEmpty()) {
-                        {
-                            Box(
-                                Modifier.size(10.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        role = Role.Button,
-                                    ) {
-                                        query = ""
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                OreIcon(
-                                    OreGlyph.Cross,
-                                    Modifier.size(7.dp),
-                                    color = colors[OreColors.mutedText],
-                                    shadowColor = Color.Transparent,
-                                )
-                            }
-                        }
-                    } else null,
                 modifier =
                     Modifier.fillMaxWidth().onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                         if (event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
@@ -147,7 +122,7 @@ class PrimaryNetScreen(menu: PrimaryNetSwitcherMenu, inventory: Inventory, title
             OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
                 if (shown.isEmpty()) {
                     Box(
-                        Modifier.fillMaxWidth().height(NETWORK_LIST_MIN_HEIGHT.dp),
+                        Modifier.fillMaxWidth().padding(2.dp).height(NETWORK_LIST_MIN_HEIGHT.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         OreText(text.empty, color = colors[OreColors.mutedText], style = OreTheme.typography.caption)
@@ -270,22 +245,24 @@ private fun NetworkRow(
 @Composable
 private fun RowScope.RenameField(initial: String, onCommit: (String?) -> Unit) {
     var value by remember { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(focus) { focus.requestFocus() }
     OreTextField(
         value = value,
         onValueChange = { value = it.take(DimensionsNet.MAX_NETWORK_NAME_LENGTH) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onCommit(value) }),
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(1f).focusRequester(focus),
     )
     OreIconButton(
-        contentDescription = "",
+        contentDescription = remember { tr("gui.done") },
         onClick = { onCommit(value) },
         style = OreButtonStyle.InlinePrimary,
     ) {
         OreIcon(OreGlyph.Checkmark)
     }
     OreIconButton(
-        contentDescription = "",
+        contentDescription = remember { tr("gui.cancel") },
         onClick = { onCommit(null) },
         style = OreButtonStyle.InlineTonal,
     ) {

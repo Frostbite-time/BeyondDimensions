@@ -151,7 +151,7 @@ SlotInteractions.register(ResourceLocation.fromNamespaceAndPath("examplemod", "u
 | --- | --- |
 | `menu()`、`player()`、`slot()` | 点击所在的菜单、玩家和槽位 |
 | `kind()` | `STORAGE`（网络存储格）、`ORDERED`（机器存储中的一格）、`FLAG`（过滤槽）或 `VANILLA` |
-| `isLeft()`、`isRight()`、`isMiddle()`、`shift()`、`ctrl()`、`alt()`、`space()`、`doubleClick()` | 按下的鼠标键及按住的修饰键 |
+| `isLeft()`、`isRight()`、`isMiddle()`、`shift()`、`ctrl()`、`alt()`、`space()`、`doubleClick()`、`drop()` | 按下的鼠标键、丢弃键及按住的修饰键 |
 | `clicked()` | 被点击的资源及其在服务端的实际数量 |
 | `carried()`、`setCarried(stack)` | 鼠标上持有的物品 |
 | `insert(key, amount, simulate)`、`extract(key, amount, simulate)` | 向被点击的存储存入，或从中取出 |

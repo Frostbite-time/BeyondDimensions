@@ -1,5 +1,8 @@
 package com.wintercogs.beyonddimensions.client.ui.theme
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -39,6 +42,7 @@ import dev.compixel.ui.ore.inventory.OreSlot
 import dev.compixel.ui.ore.inventory.OreSlotAmountSize
 import dev.compixel.ui.ore.inventory.OreSlotGroup
 import dev.compixel.ui.ore.layout.OreDivider
+import dev.compixel.ui.ore.overlay.OreTooltip
 import dev.compixel.ui.ore.scroll.OreScrollTrack
 import dev.compixel.ui.ore.scroll.OreScrollbarStyle
 import dev.compixel.ui.ore.selection.OreSwitch
@@ -151,6 +155,7 @@ internal fun BdPreview(content: BdPreviewContent) {
     val scope = rememberCoroutineScope()
     val index = pager.currentPage
     var showWorkbench by rememberSaveable { mutableStateOf(false) }
+    var dragStart by remember { mutableIntStateOf(0) }
     fun show(page: Int) {
         if (page in titles.indices && page != pager.targetPage) scope.launch { pager.animateScrollToPage(page) }
     }
@@ -169,7 +174,11 @@ internal fun BdPreview(content: BdPreviewContent) {
                 }
             },
             header = {
-                BdHeader(content.icon, titles[index], tag = "#0001") {
+                BdHeader(
+                    content.icon,
+                    if (index == 0) networkHeaderTitle("") else titles[index],
+                    tag = if (index == 0) networkHeaderTag(1) else null,
+                ) {
                     fun destination(step: Int) = (index + step).coerceIn(titles.indices)
                     OreIconButton(
                         titles[destination(-1)], { show(index - 1) }, Modifier.size(14.dp),
@@ -197,7 +206,23 @@ internal fun BdPreview(content: BdPreviewContent) {
         ) {
             HorizontalPager(
                 state = pager,
-                modifier = Modifier.fillMaxWidth().height(PREVIEW_HEIGHT.dp),
+                // 桌面端 Pager 默认不处理鼠标横拖。以起始页判定意图，跨过中点后偏移量会反号。
+                modifier = Modifier.fillMaxWidth().height(PREVIEW_HEIGHT.dp)
+                    .draggable(
+                        state = rememberDraggableState { delta -> pager.dispatchRawDelta(-delta) },
+                        orientation = Orientation.Horizontal,
+                        enabled = !pager.isScrollInProgress,
+                        onDragStarted = { dragStart = pager.currentPage },
+                        onDragStopped = {
+                            val offset = pager.currentPage - dragStart + pager.currentPageOffsetFraction
+                            val step = when {
+                                offset > 0.3f -> 1
+                                offset < -0.3f -> -1
+                                else -> 0
+                            }
+                            pager.animateScrollToPage((dragStart + step).coerceIn(titles.indices))
+                        },
+                    ),
                 pageSpacing = 8.dp,
                 beyondViewportPageCount = 1,
             ) { page ->
@@ -320,7 +345,7 @@ private fun PreviewGrid(rows: Int, columns: Int = COLUMNS, compact: Boolean = fa
                 Row {
                     repeat(columns) { column ->
                         val stack = item(row * columns + column)
-                        PreviewSlot(stack, compact, highlighted = compact && row == 0 && column == 1 && stack != null)
+                        PreviewSlot(stack, compact)
                     }
                 }
             }
@@ -328,15 +353,26 @@ private fun PreviewGrid(rows: Int, columns: Int = COLUMNS, compact: Boolean = fa
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun PreviewSlot(stack: BdPreviewContent.Stack?, compact: Boolean = false, highlighted: Boolean = false) {
-    OreSlot(
-        marked = stack?.marked == true,
-        highlighted = highlighted,
-        amount = stack?.amount.orEmpty(),
-        amountSize = if (compact) OreSlotAmountSize.Compact else OreSlotAmountSize.Normal,
-    ) {
-        stack?.let { MinecraftItemIcon(it.icon, Modifier.fillMaxSize()) }
+private fun PreviewSlot(stack: BdPreviewContent.Stack?, compact: Boolean = false) {
+    if (stack == null) {
+        OreSlot {}
+        return
+    }
+    var hovered by remember { mutableStateOf(false) }
+    OreTooltip(stack.name) {
+        OreSlot(
+            modifier = Modifier
+                .onPointerEvent(PointerEventType.Enter) { hovered = true }
+                .onPointerEvent(PointerEventType.Exit) { hovered = false },
+            marked = stack.marked,
+            highlighted = hovered,
+            amount = stack.amount,
+            amountSize = if (compact) OreSlotAmountSize.Compact else OreSlotAmountSize.Normal,
+        ) {
+            MinecraftItemIcon(stack.icon, Modifier.fillMaxSize())
+        }
     }
 }
 

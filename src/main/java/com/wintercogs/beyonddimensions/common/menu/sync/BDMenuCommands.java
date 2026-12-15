@@ -156,7 +156,7 @@ public final class BDMenuCommands
         CLICK = MenuAction.of("bd_click", clickCodec, BDMenuResources.MAX_ACTION_BYTES, (m, player, click) -> {
             IStackKey<?> key = m.commands().resolve(click.key());
             if (key == null || click.slot() < 0 || click.slot() >= m.slots.size()
-                    || click.button() < 0 || click.button() > 2 || (click.modifiers() & ~SlotClick.MODIFIERS) != 0
+                    || !SlotClick.isValidInput(click.button(), click.modifiers())
                     || click.amount() < 0 || click.amount() > key.getVanillaMaxStackSize())
                 return false;
             m.customClickHandler(click.slot(), new KeyAmount(key, click.amount()), click.button(), click.modifiers());

@@ -381,6 +381,12 @@ public class DimensionsNetMenu extends BDBaseMenu
         return DimensionsNet.getNetworkName(clientNetworkId, clientNetworkName);
     }
 
+    /** 已同步的原始自定义名，不含默认标题或网络编号。 */
+    public String networkCustomName()
+    {
+        return clientNetworkName;
+    }
+
     public int getColumns()
     {
         return columns;

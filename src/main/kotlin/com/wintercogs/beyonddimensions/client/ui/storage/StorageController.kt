@@ -111,6 +111,9 @@ class StorageController(
     val networkName: String
         get() = menu.networkName().string
 
+    internal val networkCustomName: String
+        get() = menu.networkCustomName()
+
     val networkId: Int
         get() = menu.networkId()
 
@@ -160,6 +163,9 @@ class StorageController(
     val uiScale: Int
         get() = ClientConfigRuntime.storageUiScale
 
+    val screenTransitions: Boolean
+        get() = ClientConfigRuntime.screenTransitions
+
     val autoMinRows: Int
         get() = ClientConfigRuntime.storageAutoMinRows
 
@@ -172,6 +178,9 @@ class StorageController(
     /** 空手右键资源时打开菜单，否则取出一半 */
     val rightClickMenu: Boolean
         get() = ClientConfigRuntime.storageRightClickMenu
+
+    val dropKey: Boolean
+        get() = ClientConfigRuntime.storageDropKey
 
     val keepSearch: Boolean
         get() = ClientConfigRuntime.storageKeepSearch
@@ -226,6 +235,12 @@ class StorageController(
         Config.INSTANCE.clientConfig.STORAGE_UI_SCALE.set(clamped)
         Config.INSTANCE.clientConfig.STORAGE_UI_SCALE.save()
         fitViewport()
+    }
+
+    fun setScreenTransitions(enabled: Boolean) {
+        ClientConfigRuntime.screenTransitions = enabled
+        Config.INSTANCE.clientConfig.SCREEN_TRANSITIONS.set(enabled)
+        Config.INSTANCE.clientConfig.SCREEN_TRANSITIONS.save()
     }
 
     /** 自动缩放模式下最差情况尽量保证显示的最少行数（最低 2），会写入配置 */
@@ -361,6 +376,12 @@ class StorageController(
         ClientConfigRuntime.storageRightClickMenu = enabled
         Config.INSTANCE.clientConfig.STORAGE_RIGHT_CLICK_MENU.set(enabled)
         Config.INSTANCE.clientConfig.STORAGE_RIGHT_CLICK_MENU.save()
+    }
+
+    fun setDropKey(enabled: Boolean) {
+        ClientConfigRuntime.storageDropKey = enabled
+        Config.INSTANCE.clientConfig.STORAGE_DROP_KEY.set(enabled)
+        Config.INSTANCE.clientConfig.STORAGE_DROP_KEY.save()
     }
 
     fun openSwitcher() {

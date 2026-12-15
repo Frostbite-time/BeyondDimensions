@@ -74,6 +74,7 @@ public class Config
         public final ModConfigSpec spec;
 
         public final ModConfigSpec.BooleanValue DISABLE_MULTI_NETWORK_SWITCHING;
+        public final ModConfigSpec.BooleanValue SCREEN_TRANSITIONS;
 
         public final ModConfigSpec.EnumValue<StorageSort> STORAGE_SORT;
         public final ModConfigSpec.BooleanValue STORAGE_USE_SECONDARY_SORT;
@@ -86,6 +87,7 @@ public class Config
         public final ModConfigSpec.BooleanValue STORAGE_KEEP_SEARCH;
         public final ModConfigSpec.ConfigValue<String> STORAGE_SEARCH;
         public final ModConfigSpec.BooleanValue STORAGE_RIGHT_CLICK_MENU;
+        public final ModConfigSpec.BooleanValue STORAGE_DROP_KEY;
         public final ModConfigSpec.ConfigValue<String> STORAGE_WORKBENCH;
         public final ModConfigSpec.BooleanValue STORAGE_WORKBENCH_SHOWN;
 
@@ -102,6 +104,12 @@ public class Config
             DISABLE_MULTI_NETWORK_SWITCHING = builder
                     .comment("是否禁用多网络切换功能")
                     .define("disable_multi_network_switching", false);
+
+            builder.comment("BD 界面外观").push("appearance");
+            SCREEN_TRANSITIONS = builder
+                    .comment("播放 BD 窗口的进场和退场动画；下次打开界面时生效")
+                    .define("screen_transitions", true);
+            builder.pop();
 
             builder.comment("存储界面；在界面中改动时会写回这里").push("storage");
             STORAGE_SORT = builder
@@ -137,6 +145,9 @@ public class Config
             STORAGE_RIGHT_CLICK_MENU = builder
                     .comment("空手右键存储里的资源时是否打开菜单（取出指定数量、加入分类）；关闭此项则像原版一样取出一半")
                     .define("right_click_menu", false);
+            STORAGE_DROP_KEY = builder
+                    .comment("是否允许以丢弃键从存储格丢出物品；使用原版的整组修饰键时丢一组")
+                    .define("drop_key", true);
             STORAGE_WORKBENCH = builder
                     .comment("工作区显示的工作台，在界面中用工作区左上角的下拉框选择")
                     .define("workbench", "beyonddimensions:crafting");
@@ -169,6 +180,7 @@ public class Config
         public void onLoaded()
         {
             ClientConfigRuntime.disableMultiNetworkSwitching = DISABLE_MULTI_NETWORK_SWITCHING.get();
+            ClientConfigRuntime.screenTransitions = SCREEN_TRANSITIONS.get();
 
             ClientConfigRuntime.storageSort = STORAGE_SORT.get();
             ClientConfigRuntime.storageUseSecondarySort = STORAGE_USE_SECONDARY_SORT.get();
@@ -181,6 +193,7 @@ public class Config
             ClientConfigRuntime.storageKeepSearch = STORAGE_KEEP_SEARCH.get();
             ClientConfigRuntime.storageSearch = STORAGE_SEARCH.get();
             ClientConfigRuntime.storageRightClickMenu = STORAGE_RIGHT_CLICK_MENU.get();
+            ClientConfigRuntime.storageDropKey = STORAGE_DROP_KEY.get();
             ClientConfigRuntime.storageWorkbench = STORAGE_WORKBENCH.get();
             ClientConfigRuntime.storageWorkbenchShown = STORAGE_WORKBENCH_SHOWN.get();
 

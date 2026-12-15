@@ -208,6 +208,12 @@ public abstract class BDBaseMenu extends AbstractContainerMenu implements dev.co
         if (!player.level().isClientSide() && resources != null) resources.pollOrdered();
     }
 
+    protected final boolean canUseSlotActions()
+    {
+        return !player.level().isClientSide() && player.containerMenu == this && player.isAlive()
+                && !player.isSpectator() && stillValid(player);
+    }
+
     // 自定义点击操作，交给 SlotInteractions 中注册的交互处理
     public void customClickHandler(int slotIndex, KeyAmount clickedStack, int button, int modifiers)
     {
@@ -221,9 +227,8 @@ public abstract class BDBaseMenu extends AbstractContainerMenu implements dev.co
     public void customClickHandler(int slotIndex, KeyAmount clickedStack, int button, int modifiers, long requested)
     {
         // 数据包里的内容只是请求：先校验，再用它取下标或改动服务端的物品。
-        if (player.level().isClientSide() || player.containerMenu != this || !player.isAlive() || player.isSpectator()
-                || !stillValid(player) || slotIndex < 0 || slotIndex >= slots.size()
-                || button < 0 || button > 2 || (modifiers & ~SlotClick.MODIFIERS) != 0
+        if (!canUseSlotActions() || slotIndex < 0 || slotIndex >= slots.size()
+                || !SlotClick.isValidInput(button, modifiers)
                 || clickedStack == null || clickedStack.amount() < 0
                 || clickedStack.amount() > clickedStack.key().getVanillaMaxStackSize()
                 || requested > clickedStack.key().getVanillaMaxStackSize()) return;

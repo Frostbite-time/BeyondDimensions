@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import com.mojang.blaze3d.platform.InputConstants
 import com.wintercogs.beyonddimensions.api.ui.page.BdPages
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanelOwner
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanels
@@ -40,6 +41,7 @@ import com.wintercogs.beyonddimensions.client.ui.storage.section.*
 import com.wintercogs.beyonddimensions.common.init.BDBlocks
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import com.wintercogs.beyonddimensions.common.menu.widget.StorageSort
+import com.wintercogs.beyonddimensions.common.menu.widget.slot.DisorderedStackTypedSlot
 import com.wintercogs.beyonddimensions.config.ClientConfigRuntime
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.forge.slots.ComposeMenuSlots
@@ -48,10 +50,13 @@ import dev.compixel.ui.ore.display.OreGlyph
 import dev.compixel.ui.ore.display.OreIcon
 import dev.compixel.ui.ore.layout.OreDivider
 import dev.compixel.ui.ore.layout.OreVerticalDivider
+import net.minecraft.client.Minecraft
 import net.minecraft.locale.Language
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.inventory.ClickType
+import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import org.lwjgl.glfw.GLFW
 
@@ -140,9 +145,13 @@ class StorageText private constructor() {
     val uiScaleFollowGame = tr("ui.beyonddimensions.storage.ui_scale.follow_game")
     val autoMinRows = tr("ui.beyonddimensions.storage.auto_min_rows")
     val autoMinRowsHint = tr("ui.beyonddimensions.storage.auto_min_rows.hint")
+    val screenTransitions = tr("ui.beyonddimensions.storage.screen_transitions")
+    val screenTransitionsHint = tr("ui.beyonddimensions.storage.screen_transitions.hint")
     val interaction = tr("ui.beyonddimensions.storage.interaction")
     val rightClickMenu = tr("ui.beyonddimensions.storage.right_click_menu")
     val rightClickMenuHint = tr("ui.beyonddimensions.storage.right_click_menu.hint")
+    val dropKey = tr("ui.beyonddimensions.storage.drop_key")
+    val dropKeyHint = tr("ui.beyonddimensions.storage.drop_key.hint", if (Minecraft.ON_OSX) "Command" else "Ctrl")
     val keepSearch = tr("ui.beyonddimensions.storage.keep_search")
     val syncSearch = tr("ui.beyonddimensions.storage.sync_search")
     val syncSearchHint = tr("ui.beyonddimensions.storage.sync_search.hint")
@@ -163,6 +172,7 @@ class StorageScreen(private val storageMenu: DimensionsNetMenu, inventory: Inven
     BdInventoryScreen<DimensionsNetMenu>(storageMenu, title), StorageSidePanelOwner {
     private val workbenches = StorageWorkbenchHost(storageMenu, this, this.inventory, gameThread, ::requestClose)
     private var fitViewportCallback: () -> Unit = {}
+    private var dropKeyDown = false
     internal val sidePanels =
         StorageSidePanelHost(storageMenu, this, this.inventory, gameThread, ::requestClose) { fitViewportCallback() }
     internal val controller =
@@ -191,6 +201,8 @@ class StorageScreen(private val storageMenu: DimensionsNetMenu, inventory: Inven
     internal fun onCategoryEditorPanelClosed() = controller.clearEditorSelection()
 
     override fun init() {
+        dropKeyDown = false
+        dropKeyDown = isDropKeyHeld(Minecraft.getInstance())
         controller.fitViewport()
         super.init()
     }
@@ -207,6 +219,7 @@ class StorageScreen(private val storageMenu: DimensionsNetMenu, inventory: Inven
         }
 
     override fun inventoryTick() {
+        dropKeyDown = isDropKeyHeld(Minecraft.getInstance())
         super.inventoryTick()
         controller.tick()
     }
@@ -218,16 +231,65 @@ class StorageScreen(private val storageMenu: DimensionsNetMenu, inventory: Inven
         controller.saveNow()
     }
 
+    private fun isDropKeyHeld(client: Minecraft): Boolean {
+        if (!client.isWindowActive) return false
+        val key = client.options.keyDrop.key
+        return when (key.type) {
+            InputConstants.Type.KEYSYM ->
+                key != InputConstants.UNKNOWN && InputConstants.isKeyDown(client.window.window, key.value)
+            InputConstants.Type.SCANCODE -> dropKeyDown
+            InputConstants.Type.MOUSE -> false
+        }
+    }
+
+    private fun pointerSlot(client: Minecraft): Slot? {
+        val window = client.window
+        if (window.screenWidth <= 0 || window.screenHeight <= 0) return null
+        val x = client.mouseHandler.xpos() * window.guiScaledWidth / window.screenWidth
+        val y = client.mouseHandler.ypos() * window.guiScaledHeight / window.screenHeight
+        return slotAt(x, y)
+    }
+
     override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        val client = Minecraft.getInstance()
+        val dropBinding = client.options.keyDrop
+        val key = InputConstants.getKey(keyCode, scanCode)
+        val initialDropPress = !dropKeyDown && client.isWindowActive && dropBinding.isActiveAndMatches(key)
+        if (dropBinding.matches(keyCode, scanCode)) dropKeyDown = true
+
         if (keyCode == GLFW.GLFW_KEY_LEFT_SHIFT || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) storageMenu.hasShiftDown = true
         if (!hasTextInputFocus && BDShortKeys.OPEN_GUI_KEY.matches(keyCode, scanCode)) {
             onClose()
             return true
         }
+        if (
+            !hasTextInputFocus &&
+                inventory.interactionsEnabled &&
+                keyCode != GLFW.GLFW_KEY_ESCAPE &&
+                !client.options.keyInventory.isActiveAndMatches(key) &&
+                dropBinding.isActiveAndMatches(key)
+        ) {
+            val target = pointerSlot(client)
+            if (target is DisorderedStackTypedSlot && !target.isFake) {
+                if (initialDropPress && controller.dropKey) {
+                    slotClicked(target, target.index, if (hasControlDown()) 1 else 0, ClickType.THROW)
+                }
+                return true
+            }
+            // 原版 hoveredSlot 来自上一帧渲染；指针已移出存储格时改用当前命中的槽位，避免误丢上一帧的存储格。
+            val hovered = hoveredSlot
+            if (hovered is DisorderedStackTypedSlot && !hovered.isFake) {
+                if (target != null && target.hasItem()) {
+                    slotClicked(target, target.index, if (hasControlDown()) 1 else 0, ClickType.THROW)
+                }
+                return true
+            }
+        }
         return super.keyPressed(keyCode, scanCode, modifiers)
     }
 
     override fun keyReleased(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if (Minecraft.getInstance().options.keyDrop.matches(keyCode, scanCode)) dropKeyDown = false
         val handled = super.keyReleased(keyCode, scanCode, modifiers)
         if (keyCode == GLFW.GLFW_KEY_LEFT_SHIFT || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
             storageMenu.hasShiftDown = false
@@ -276,6 +338,8 @@ private fun availableGridSize(
     preferredColumns: Int,
     bottomHeight: (contentWidth: Int) -> Int,
 ): Pair<Int, Int> {
+    // The rail is inside CHROME_WIDTH. Reserve another rail-width in the centering budget because the shell
+    // shifts left by half its rail to keep the grid centered; this keeps the left screen margin at the column limit.
     val fitColumns =
         (screenWidth - SCREEN_MARGIN * 2 - CHROME_WIDTH - RAIL_CHROME_WIDTH - contentWidth(0) - sidePanelWidth) /
             SLOT_PITCH
@@ -357,6 +421,10 @@ private fun StorageView(
     val activePanel by gameState { sidePanels.activeState() }
     val workbenchShown by gameState { controller.workbenchShown }
 
+    LaunchedEffect(page.main) {
+        if (!page.main && searchFocused) focusManager.clearFocus()
+    }
+
     LaunchedEffect(activePanel?.openSerial) {
         if (activePanel != null && !page.main) page.open(BdPages.MAIN)
     }
@@ -383,7 +451,7 @@ private fun StorageView(
                             if (delta != 0f && page.main) act { scrollBy(if (delta > 0) 1 else -1) }
                         }
                         .onPreviewKeyEvent { event ->
-                            if (event.key != Key.Tab) return@onPreviewKeyEvent false
+                            if (!page.main || popovers.open != 0 || event.key != Key.Tab) return@onPreviewKeyEvent false
                             if (event.type == KeyEventType.KeyDown) {
                                 if (searchFocused) focusManager.clearFocus() else searchFocus.requestFocus()
                             }
@@ -392,8 +460,9 @@ private fun StorageView(
                         .focusProperties {
                             onEnter = {
                                 if (
-                                    requestedFocusDirection == FocusDirection.Next ||
-                                    requestedFocusDirection == FocusDirection.Previous
+                                    page.main && popovers.open == 0 &&
+                                        (requestedFocusDirection == FocusDirection.Next ||
+                                            requestedFocusDirection == FocusDirection.Previous)
                                 ) {
                                     searchFocus.requestFocus()
                                 }
@@ -482,11 +551,11 @@ private fun StorageView(
 
 @Composable
 private fun StorageHeader(controller: StorageController, layout: StorageLayout) {
-    val networkName by gameState { controller.networkName }
+    val customName by gameState { controller.networkCustomName }
     val networkId by gameState { controller.networkId }
     BdHeader(
         icon = layout.icon,
-        title = networkName.ifEmpty { layout.text.storage },
-        tag = if (networkId >= 0) "#%04d".format(networkId) else null,
+        title = if (networkId < 0) layout.text.storage else networkHeaderTitle(customName),
+        tag = networkHeaderTag(networkId),
     )
 }

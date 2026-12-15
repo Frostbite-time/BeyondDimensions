@@ -6,10 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,9 +19,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.wintercogs.beyonddimensions.api.ui.page.BdPageSize
@@ -35,6 +28,9 @@ import com.wintercogs.beyonddimensions.client.ui.base.InjectedPages
 import com.wintercogs.beyonddimensions.client.ui.base.InjectedTabs
 import com.wintercogs.beyonddimensions.client.ui.base.rememberPageSelection
 import com.wintercogs.beyonddimensions.client.ui.base.tr
+import com.wintercogs.beyonddimensions.config.ClientConfigRuntime
+import com.wintercogs.beyonddimensions.integration.ModPresence
+import com.wintercogs.beyonddimensions.integration.OtherModIds
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.forge.item.MinecraftItemIcon
 import dev.compixel.host.ScreenTransition
@@ -51,13 +47,9 @@ import dev.compixel.ui.ore.layout.OreSurfaceStyle
 import dev.compixel.ui.ore.navigation.OreNavigationRail
 import dev.compixel.ui.ore.navigation.OreNavigationRailStyle
 import dev.compixel.ui.ore.navigation.OreNavigationRailItem
-import dev.compixel.ui.ore.overlay.OreTooltip
-import dev.compixel.ui.ore.overlay.OreTooltipMode
 import dev.compixel.ui.ore.theme.OreColors
-import dev.compixel.ui.ore.theme.OreSounds
 import dev.compixel.ui.ore.theme.OreTheme
 import dev.compixel.ui.theme.LocalColorEditor
-import dev.compixel.ui.theme.LocalSoundPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -71,12 +63,14 @@ const val SHELL_BORDER_Y = 6
 const val HEADER_HEIGHT = 17
 const val HEADER_TOTAL_HEIGHT = HEADER_HEIGHT + 1
 
-/** 存储与配色预览需要容纳独立动作；机器仅有页签，使用与点击高度相等的紧凑栏。 */
+/** 共享窄侧栏：底色内宽 20 dp，不含 Docked 栏贴着页面的 1 dp 接缝。 */
 private const val RAIL_SEAM = 1
-const val SIDE_RAIL_WIDTH = 24
+// JEI 的默认角落工具：6 dp 边距、20 dp 按钮、2 dp 间隔，窗口边另留 1 dp。
+private const val JEI_CORNER = 6 + 20 + 1
+private const val JEI_LEFT_CORNER = JEI_CORNER + 2 + 20
+const val SIDE_RAIL_WIDTH = 20
 const val RAIL_CHROME_WIDTH = SIDE_RAIL_WIDTH + RAIL_SEAM
-private const val MACHINE_RAIL_WIDTH = 20
-internal const val MACHINE_RAIL_CHROME_WIDTH = MACHINE_RAIL_WIDTH + RAIL_SEAM
+internal const val MACHINE_RAIL_CHROME_WIDTH = RAIL_CHROME_WIDTH
 
 /** 页面内容区留白 */
 const val PAGE_PADDING_X = 6
@@ -86,7 +80,7 @@ const val PAGE_PADDING_BOTTOM = 6
 /** 9 列窗口从同一个内容宽度出发，侧栏只增加外壳宽度，不挤压槽位。 */
 const val COMPACT_SLOT_WINDOW_WIDTH = SHELL_BORDER_X + PAGE_PADDING_X * 2 + 9 * SLOT_PITCH
 const val SLOT_WINDOW_WIDTH = COMPACT_SLOT_WINDOW_WIDTH + RAIL_CHROME_WIDTH
-internal const val MACHINE_SLOT_WINDOW_WIDTH = COMPACT_SLOT_WINDOW_WIDTH + MACHINE_RAIL_CHROME_WIDTH
+internal const val MACHINE_SLOT_WINDOW_WIDTH = SLOT_WINDOW_WIDTH
 
 private const val OPEN_MILLIS = 160
 private const val EXIT_MILLIS = 160
@@ -104,25 +98,47 @@ internal val BD_BACKDROP_BRUSH: Brush = Brush.verticalGradient(listOf(Color(0xC0
  * 所有 BD 界面的进退场容器：统一半透明深色遮罩与居中窗口平滑进退场。
  */
 @Composable
-fun BdScreenFrame(window: @Composable BoxScope.(available: DpSize) -> Unit) =
-    ScreenTransition(
-        enter = fadeIn(tween(OPEN_MILLIS, easing = LinearOutSlowInEasing)),
-        exit = fadeOut(tween(EXIT_MILLIS, easing = LinearEasing)),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val rise = (constraints.maxHeight * RISE_OF_SCREEN).roundToInt()
-            val available = DpSize(maxWidth, maxHeight)
-            Box(Modifier.matchParentSize().background(BD_BACKDROP_BRUSH))
-            Box(
+fun BdScreenFrame(window: @Composable BoxScope.(available: DpSize) -> Unit) {
+    // Keep the current window and its controls mounted when the preference changes.
+    val animate = remember { ClientConfigRuntime.screenTransitions }
+    if (animate) {
+        ScreenTransition(
+            enter = fadeIn(tween(OPEN_MILLIS, easing = LinearOutSlowInEasing)),
+            exit = fadeOut(tween(EXIT_MILLIS, easing = LinearEasing)),
+        ) {
+            BdFrameContents(window) { rise ->
                 Modifier.animateEnterExit(
                     enter = slideInVertically(tween(OPEN_MILLIS, easing = LinearOutSlowInEasing)) { rise },
                     exit = slideOutVertically(tween(EXIT_MILLIS, easing = FastOutLinearInEasing)) { rise },
                 )
-            ) {
-                window(available)
             }
         }
+    } else {
+        // No ScreenTransition means the host releases the screen immediately on close.
+        BdFrameContents(window)
     }
+}
+
+@Composable
+private fun BdFrameContents(
+    window: @Composable BoxScope.(available: DpSize) -> Unit,
+    windowModifier: @Composable (rise: Int) -> Modifier = { Modifier },
+) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val rise = (constraints.maxHeight * RISE_OF_SCREEN).roundToInt()
+        val available = DpSize(maxWidth, maxHeight)
+        Box(Modifier.matchParentSize().background(BD_BACKDROP_BRUSH))
+        Box(windowModifier(rise)) { window(available) }
+    }
+}
+
+/** 标题使用原始自定义名称；仅当玩家没有命名时才使用不带编号的本地化名称。 */
+internal fun networkHeaderTitle(customName: String): String =
+    customName.ifBlank { tr("menu.text.beyonddimensions.net.header_name") }
+
+/** 编号有自己的位置，与标题名称无关；未同步到有效编号时不显示。 */
+internal fun networkHeaderTag(networkId: Int): String? =
+    if (networkId >= 0) "#%04d".format(java.util.Locale.ROOT, networkId) else null
 
 /**
  * 精简一体化标题栏：无关闭叉号，仅呈现物品图标、标题、可选标签（如网络编号）与轻量的配色入口。
@@ -160,43 +176,17 @@ fun BdHeader(
         }
         if (actions != null) actions()
         if (colorEditor != null) {
-            HeaderPaletteButton(paletteLabel, colorEditor)
+            OreIconButton(
+                contentDescription = paletteLabel,
+                onClick = colorEditor,
+                modifier = Modifier.size(13.dp),
+                style = OreButtonStyle.Ghost,
+            ) {
+                OreIcon(BdIcons.Palette, Modifier.size(9.dp), shadowColor = Color.Transparent)
+            }
         }
     }
 }
-
-@Composable
-private fun HeaderPaletteButton(label: String, onClick: () -> Unit) {
-    val colors = OreTheme.colors
-    val soundPlayer = LocalSoundPlayer.current
-    val sound = OreTheme.sounds[OreSounds.button]
-    val interactions = remember { MutableInteractionSource() }
-    val hovered by interactions.collectIsHoveredAsState()
-    val pressed by interactions.collectIsPressedAsState()
-    val bg =
-        when {
-            pressed -> colors[OreColors.rowSelected]
-            hovered -> colors[OreColors.rowHover]
-            else -> Color.Transparent
-        }
-    val ink = if (hovered || pressed) colors[OreColors.text] else colors[OreColors.mutedText]
-    OreTooltip(label, mode = OreTooltipMode.Immediate) {
-        Box(
-            Modifier.size(13.dp)
-                .background(bg)
-                .semantics { contentDescription = label }
-                .clickable(interactions, indication = null, role = Role.Button) {
-                    onClick()
-                    soundPlayer.play(sound)
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            OreIcon(BdIcons.Palette, Modifier.size(9.dp), color = ink, shadowColor = Color.Transparent)
-        }
-    }
-}
-
-private val LocalMachineRail = staticCompositionLocalOf { false }
 
 /** 左侧导航栏中的页面页签（直接复用 [OreNavigationRailItem]） */
 @Composable
@@ -207,11 +197,8 @@ fun BdRailTab(
     icon: @Composable () -> Unit,
 ) {
     OreNavigationRailItem(
-        icon = {
-            // Docked 的点击区跨过接缝；机器图标只在栏底色内居中，奇数倍率也不舍入半 dp 偏移。
-            if (LocalMachineRail.current) Box(Modifier.padding(end = RAIL_SEAM.dp)) { icon() }
-            else icon()
-        },
+        // Docked 点击区包含接缝；图标只在侧栏底色内居中。
+        icon = { Box(Modifier.padding(end = RAIL_SEAM.dp)) { icon() } },
         label = label,
         selected = selected,
         onClick = { if (!selected) onClick() },
@@ -226,13 +213,15 @@ fun BdRailAction(
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
 ) {
-    OreIconButton(
-        contentDescription = label,
-        onClick = onClick,
-        modifier = Modifier.size(20.dp),
-        style = OreButtonStyle.Ghost,
-        icon = icon,
-    )
+    Box(Modifier.padding(end = RAIL_SEAM.dp)) {
+        OreIconButton(
+            contentDescription = label,
+            onClick = onClick,
+            modifier = Modifier.size(width = SIDE_RAIL_WIDTH.dp, height = 20.dp),
+            style = OreButtonStyle.Ghost,
+            icon = icon,
+        )
+    }
 }
 
 @Composable
@@ -266,6 +255,7 @@ private val pagePadding =
  * - 可选左侧扁平导航竖条（仅多页/多动作界面显示，单页界面省去竖条）
  * - 右侧直接在面板底面上渲染页面内容，换页时平滑动画过渡大小
  */
+@Suppress("UNUSED_PARAMETER") // Keep the old machineRail argument source/binary-compatible.
 @Composable
 fun BdTabbedWindow(
     modifier: Modifier,
@@ -278,8 +268,8 @@ fun BdTabbedWindow(
     pages: @Composable BoxScope.() -> Unit,
 ) {
     val frame = remember { BdPageFrame() }
-    val railWidth = if (machineRail) MACHINE_RAIL_WIDTH.dp else SIDE_RAIL_WIDTH.dp
-    val railTotal = if (showRail) railWidth + RAIL_SEAM.dp else 0.dp
+    val railWidth = SIDE_RAIL_WIDTH.dp
+    val railTotal = if (showRail) RAIL_CHROME_WIDTH.dp else 0.dp
     val mainWidth =
         if (width.isSpecified) (width - SHELL_BORDER_X.dp - railTotal).coerceAtLeast(0.dp) else Dp.Unspecified
 
@@ -303,20 +293,18 @@ fun BdTabbedWindow(
                     )
                 }
                 if (showRail) {
-                    CompositionLocalProvider(LocalMachineRail provides machineRail) {
-                        OreNavigationRail(
-                            style = OreNavigationRailStyle.Docked,
-                            width = railWidth,
+                    OreNavigationRail(
+                        style = OreNavigationRailStyle.Docked,
+                        width = railWidth,
+                    ) {
+                        Column(
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Column(
-                                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                tabs?.invoke(this)
-                            }
-                            pinned?.invoke(this)
+                            tabs?.invoke(this)
                         }
+                        pinned?.invoke(this)
                     }
                 }
             }) { measurables, constraints ->
@@ -381,7 +369,6 @@ fun BdMachineWindow(
         BdTabbedWindow(
             modifier = modifier,
             width = resolvedWidth,
-            machineRail = true,
             showRail = showRail,
             header = { BdHeader(icon, title, tag) },
             tabs =
@@ -456,8 +443,17 @@ private fun Modifier.centerContent(railTotal: Dp) = layout { measurable, constra
     val placeable = measurable.measure(constraints)
     val room =
         if (constraints.hasBoundedWidth) ((constraints.maxWidth - placeable.width) / 2).coerceAtLeast(0) else 0
-    val shift = minOf(railTotal.roundToPx() / 2, room)
-    layout(placeable.width, placeable.height) { placeable.place(-shift, 0) }
+    val centered = room - minOf(railTotal.roundToPx() / 2, room)
+    // 窄窗口下 JEI 左下的两枚固定按钮可能盖住设置页签。仅碰撞时让位，右下仍留一枚。
+    val corner = JEI_CORNER.dp.roundToPx()
+    val leftCorner = JEI_LEFT_CORNER.dp.roundToPx()
+    val avoidCorner =
+        centered < leftCorner && constraints.hasBoundedWidth &&
+            constraints.maxWidth - placeable.width >= leftCorner + corner &&
+            constraints.hasBoundedHeight && constraints.maxHeight - placeable.height < 2 * corner &&
+            ModPresence.isLoaded(OtherModIds.JEI)
+    val left = if (avoidCorner) leftCorner else centered
+    layout(placeable.width, placeable.height) { placeable.place(left - room, 0) }
 }
 
 /** 页面的显示状态，由 [BdMainPage] 与 [BdTabPage] 提供给其中的内容 */
@@ -485,7 +481,8 @@ fun BoxScope.BdMainPage(shown: Boolean, content: @Composable ColumnScope.() -> U
                 frame?.mainHeight = placeable.height
                 val sizing = shown || frame == null || frame.current == BdPageSize.Main
                 layout(if (sizing) placeable.width else 0, if (sizing) placeable.height else 0) {
-                    placeable.place(0, 0)
+                    // 主页面仍参与测量以稳定窗口尺寸，淡出结束后不再进入命中和键盘焦点遍历。
+                    if (shown || progress.value > 0f) placeable.place(0, 0)
                 }
             }
                 .then(if (width.isSpecified) Modifier.width(width) else Modifier)

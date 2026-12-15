@@ -35,8 +35,10 @@ internal fun StorageViewOptions(
     val preferredRows by gameState { controller.preferredRows }
     val uiScale by gameState { controller.uiScale }
     val autoMinRows by gameState { controller.autoMinRows }
+    val screenTransitions by gameState { controller.screenTransitions }
     val maxUiScale by gameState { controller.maxUiScale }
     val rightClickMenu by gameState { controller.rightClickMenu }
+    val dropKey by gameState { controller.dropKey }
     val keepSearch by gameState { controller.keepSearch }
     val syncSearch by gameState { controller.syncSearch }
     val keepCrafting by gameState { controller.keepCrafting }
@@ -87,9 +89,15 @@ internal fun StorageViewOptions(
             }
         }
     }
+    BdSettingRow(text.screenTransitions, text.screenTransitionsHint) {
+        OreSwitch(checked = screenTransitions, onCheckedChange = { act { setScreenTransitions(it) } }, enabled = shown)
+    }
     BdSettingsHeading(text.interaction, first = false)
     BdSettingRow(text.rightClickMenu, text.rightClickMenuHint) {
         OreSwitch(checked = rightClickMenu, onCheckedChange = { act { setRightClickMenu(it) } }, enabled = shown)
+    }
+    BdSettingRow(text.dropKey, text.dropKeyHint) {
+        OreSwitch(checked = dropKey, onCheckedChange = { act { setDropKey(it) } }, enabled = shown)
     }
     BdSettingsHeading(text.searchTitle, first = false)
     BdSettingRow(text.keepSearch) {

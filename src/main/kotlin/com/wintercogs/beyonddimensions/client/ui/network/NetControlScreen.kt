@@ -6,7 +6,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet
 import com.wintercogs.beyonddimensions.api.dimensionnet.NetControlAction
 import com.wintercogs.beyonddimensions.api.dimensionnet.NetPermissionlevel
 import com.wintercogs.beyonddimensions.client.ui.base.BdMenuScreen
@@ -76,9 +75,7 @@ class NetControlScreen(menu: NetControlMenu, inventory: Inventory, title: Compon
     @Composable
     override fun Content() {
         val networkId by gameState { container.networkId() }
-        val networkName by gameState {
-            DimensionsNet.getNetworkName(container.networkId(), container.networkName()).string
-        }
+        val customName by gameState { container.networkName() }
         val members by gameState { readMembers() }
         var chosen by remember { mutableStateOf<UUID?>(null) }
 
@@ -91,10 +88,10 @@ class NetControlScreen(menu: NetControlMenu, inventory: Inventory, title: Compon
         val windowWidth = (if (pages.isEmpty) 264 else 264 + MACHINE_RAIL_CHROME_WIDTH).dp
 
         BdMachineWindow(
-            title = networkName,
+            title = if (networkId < 0) text.title else networkHeaderTitle(customName),
             icon = text.icon,
             pages = pages,
-            tag = "#%04d".format(networkId),
+            tag = networkHeaderTag(networkId),
             width = windowWidth,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,7 +194,7 @@ private fun MemberPanel(
 ) {
     val colors = OreTheme.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        BdSectionLabel(text.manage)
+        BdSectionLabel(text.manage, Modifier.heightIn(min = 14.dp))
         OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
             Column(Modifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 OreText(member.name, color = colors[OreColors.text], maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -214,7 +211,7 @@ private fun MemberPanel(
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             for (action in NetControlAction.entries) {
                 val leaving = member.self && action == NetControlAction.RemovePlayer
                 val label = if (leaving) text.leave else text.actions.getValue(action)
@@ -223,12 +220,14 @@ private fun MemberPanel(
                 val enabled = action in member.actions
                 OreTooltip(hint, Modifier.fillMaxWidth(), mode = OreTooltipMode.Immediate) {
                     OreButton(
-                        text = label,
                         onClick = { onAction(action) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(16.dp),
                         enabled = enabled,
-                        style = if (danger) OreButtonStyle.Danger else OreButtonStyle.Secondary,
-                    )
+                        style = if (danger && enabled) OreButtonStyle.Danger else OreButtonStyle.Outlined,
+                        contentPadding = PaddingValues(horizontal = 3.dp),
+                    ) {
+                        OreText(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

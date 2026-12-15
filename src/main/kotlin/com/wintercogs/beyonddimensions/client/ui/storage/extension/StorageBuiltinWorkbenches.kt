@@ -85,10 +85,10 @@ private fun WorkbenchArrow() {
     Spacer(Modifier.width(6.dp))
 }
 
-/** 产物槽：单层强调细边标识产出位 */
+/** 产物槽保留原有间距；槽框和悬停反馈由 BdSlot 自己绘制。 */
 @Composable
 private fun ResultSlot(scope: StorageWorkbenchScope, id: Int) {
-    Box(Modifier.border(1.dp, OreTheme.colors[OreColors.indicator]).padding(1.dp)) {
+    Box(Modifier.padding(1.dp)) {
         BdSlot(scope.slots, id)
     }
 }

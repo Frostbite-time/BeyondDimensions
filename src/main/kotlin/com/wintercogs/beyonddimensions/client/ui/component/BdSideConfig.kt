@@ -4,18 +4,26 @@ package com.wintercogs.beyonddimensions.client.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.api.machine.SettingEditor
 import com.wintercogs.beyonddimensions.api.registry.BDRegistries
@@ -189,6 +197,13 @@ private fun FaceCell(
     val tint = sideColor(mode)
     val enabled = shown && face.enabled && face.options.isNotEmpty()
     var hovered by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    fun pick(step: Int) {
+        if (!enabled) return
+        onPick(MachineSettingPick(face.setting, (face.selected + step).mod(face.options.size).toLong()))
+        soundPlayer.play(toggleSound)
+    }
 
     val edge =
         when {
@@ -207,7 +222,7 @@ private fun FaceCell(
         tooltip = {
             OreText(face.title, style = OreTheme.typography.caption, color = colors[OreColors.text])
             mode?.let(modes::get)?.let {
-                OreText(it, style = OreTheme.typography.caption, color = tint ?: colors[OreColors.mutedText])
+                SideLabel(tint, it, colors[OreColors.text])
             }
         },
         modifier = modifier,
@@ -218,6 +233,25 @@ private fun FaceCell(
                 .alpha(if (face.enabled) 1f else 0.55f)
                 .background(fill)
                 .border(1.dp, edge)
+                .drawBehind {
+                    // 焦点环画在单元外侧的留隙中，不覆盖表示面模式的色边。
+                    if (focused && enabled) {
+                        val width = 1.dp.toPx()
+                        drawRect(
+                            colors[OreColors.focus],
+                            topLeft = Offset(-width / 2, -width / 2),
+                            size = Size(size.width + width, size.height + width),
+                            style = Stroke(width),
+                        )
+                    }
+                }
+                .onFocusChanged { focused = it.isFocused }
+                .onKeyEvent {
+                    if (it.key != Key.Enter && it.key != Key.NumPadEnter && it.key != Key.Spacebar) return@onKeyEvent false
+                    if (it.type == KeyEventType.KeyUp) pick(if (it.isShiftPressed) -1 else 1)
+                    true
+                }
+                .focusable(enabled)
                 .onPointerEvent(PointerEventType.Enter) { hovered = true }
                 .onPointerEvent(PointerEventType.Exit) { hovered = false }
                 .onPointerEvent(PointerEventType.Press) {
@@ -228,8 +262,8 @@ private fun FaceCell(
                             it.buttons.isSecondaryPressed -> -1
                             else -> return@onPointerEvent
                         }
-                    onPick(MachineSettingPick(face.setting, (face.selected + step).mod(face.options.size).toLong()))
-                    soundPlayer.play(toggleSound)
+                    focusManager.clearFocus()
+                    pick(step)
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -248,15 +282,21 @@ fun SideLegend(modes: Map<SideMode, String>) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for ((mode, label) in modes) {
-            val tint = sideColor(mode)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Box(
-                    Modifier.size(6.dp)
-                        .background(tint?.copy(alpha = 0.22f) ?: colors[OreColors.raised])
-                        .border(1.dp, tint ?: colors[OreColors.border])
-                )
-                OreText(label, style = OreTheme.typography.caption, color = colors[OreColors.mutedText], maxLines = 1)
-            }
+            SideLabel(sideColor(mode), label, colors[OreColors.mutedText])
         }
+    }
+}
+
+/** 色样表示模式，文字不直接使用可能与气泡底色接近的自定义模式色。 */
+@Composable
+private fun SideLabel(tint: Color?, label: String, ink: Color) {
+    val colors = OreTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(
+            Modifier.size(6.dp)
+                .background(tint?.copy(alpha = 0.22f) ?: colors[OreColors.raised])
+                .border(1.dp, tint ?: colors[OreColors.border])
+        )
+        OreText(label, style = OreTheme.typography.caption, color = ink, maxLines = 1)
     }
 }

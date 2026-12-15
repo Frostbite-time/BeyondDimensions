@@ -88,9 +88,15 @@ kotlin.jvmToolchain(21)
 // 发布时附带源码包，引用 BD 的项目在 IDE 里能直接看到原始代码
 java.withSourcesJar()
 
+// 客户端验收依赖只由 runClient 加载，不影响其他运行目标或发布依赖。
+sourceSets {
+    clientDev
+}
+
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
+    addModdingDependenciesTo sourceSets.clientDev
 
     parchment {
         mappingsVersion = project.parchment_mappings_version
@@ -105,6 +111,7 @@ neoForge {
     runs {
         client {
             client()
+            sourceSet = sourceSets.clientDev
             jvmArguments = ['-Xms6G','-Xmx8G']
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
@@ -170,6 +177,8 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 // "optional", meaning it will not be pulled by dependents of this mod.
 configurations {
     runtimeClasspath.extendsFrom localRuntime
+    clientDevImplementation.extendsFrom implementation
+    clientDevRuntimeOnly.extendsFrom runtimeOnly, localRuntime
 }
 
 dependencies {
@@ -277,6 +286,9 @@ dependencies {
     localRuntime "curse.maven:sophisticated-storage-619320:6712033"
     localRuntime "curse.maven:sophisticated-core-618298:6680823"
 
+    // 鼠标手势验收：Mouse Tweaks 2.26.1（NeoForge 1.21.1）
+    clientDevRuntimeOnly sourceSets.main.output
+    clientDevRuntimeOnly "curse.maven:mouse-tweaks-60089:5637846"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

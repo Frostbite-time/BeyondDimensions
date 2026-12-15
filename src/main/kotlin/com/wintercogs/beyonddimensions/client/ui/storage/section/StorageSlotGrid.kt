@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.*
 import com.wintercogs.beyonddimensions.client.ui.base.BdPopoverGuard
 import com.wintercogs.beyonddimensions.client.ui.component.BdScrollColumn
 import com.wintercogs.beyonddimensions.client.ui.component.BdSlot
+import com.wintercogs.beyonddimensions.client.ui.component.LocalBdPageVisibility
 import com.wintercogs.beyonddimensions.client.ui.component.SLOT_PITCH
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import dev.compixel.forge.slots.ComposeMenuSlots
@@ -74,7 +76,19 @@ internal fun StorageSlotBay(
         )
     var pressAt by remember { mutableStateOf(IntOffset.Zero) }
 
-    Row(Modifier.height(gridHeight.dp), verticalAlignment = Alignment.Top) {
+    val gridActive = LocalBdPageVisibility.current.current
+    Row(
+        Modifier.height(gridHeight.dp)
+            .onPointerEvent(PointerEventType.Scroll) { event ->
+                if (!gridActive || event.changes.any { it.isConsumed }) return@onPointerEvent
+                val delta = event.changes.firstOrNull()?.scrollDelta ?: Offset.Zero
+                if (delta == Offset.Zero) return@onPointerEvent
+                if (delta.y != 0f) act { scrollBy(if (delta.y > 0) 1 else -1) }
+                // 到边界或只有一页也由网格接管，避免滚轮搬运模组收到未消费的 Post。
+                event.changes.forEach { it.consume() }
+            },
+        verticalAlignment = Alignment.Top,
+    ) {
         Box(
             Modifier.width((gridColumns * SLOT_PITCH).dp)
                 .fillMaxHeight()
