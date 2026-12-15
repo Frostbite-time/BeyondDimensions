@@ -21,7 +21,7 @@ public final class ClientConfigRuntime
     public static volatile int storageAutoMinRows = 3;
     public static volatile boolean storageKeepSearch = false;
     public static volatile String storageSearch = "";
-    public static volatile boolean storageRightClickMenu = true;
+    public static volatile boolean storageRightClickMenu = false;
     public static volatile String storageWorkbench = "beyonddimensions:crafting";
     public static volatile boolean storageWorkbenchShown = true;
 

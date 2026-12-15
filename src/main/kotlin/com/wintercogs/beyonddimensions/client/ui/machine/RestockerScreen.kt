@@ -6,9 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.wintercogs.beyonddimensions.api.ui.page.BdPages
-import com.wintercogs.beyonddimensions.client.ui.base.*
-import com.wintercogs.beyonddimensions.client.ui.kit.*
+import com.wintercogs.beyonddimensions.client.ui.base.BdInventoryScreen
+import com.wintercogs.beyonddimensions.client.ui.base.tr
+import com.wintercogs.beyonddimensions.client.ui.component.*
 import com.wintercogs.beyonddimensions.common.init.BDItems
 import com.wintercogs.beyonddimensions.common.menu.NetRestockerMenu
 import dev.compixel.forge.item.ItemIcon
@@ -18,51 +18,39 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 
-/**
- * 网络补货器：补货模板与玩家背包；设置页是总开关、模糊匹配与回收多余物品。
- * 模板与玩家背包一一对应，所以按背包的排布显示
- */
+/** 网络补货器：补货模板与玩家背包；设置页是总开关、模糊匹配与回收多余物品 */
 class RestockerScreen(menu: NetRestockerMenu, inventory: Inventory, title: Component) :
     BdInventoryScreen<NetRestockerMenu>(menu, title) {
+    override val minFitHeightDp: Int = 260
     private val icon = ItemIcon.snapshot(ItemStack(BDItems.NET_RESTOCKER_ITEM.get()))
     private val templates = menu.flagSlotIds()
+    private val inventoryTemplates = templates.subList(9, 36) + templates.subList(0, 9)
+    private val equipmentTemplates = templates.drop(36)
     private val playerSlots = menu.playerSlotIds()
     private val text = RestockerText(title.string)
+    private val settingsCache = MachineSettingsCache()
 
     @Composable
     override fun Content(slots: ComposeMenuSlots<NetRestockerMenu>) {
-        val page = rememberPageSelection()
-        val settingsOpen = page.settings
-        BdScreenFrame {
-            BdTabbedWindow(
-                slots.areaModifier(),
-                width = SLOT_WINDOW_WIDTH.dp,
-                header = { BdHeader(icon, text.title, ::requestClose) },
-                tabs = {
-                    BdRailTab(text.title, BdIcons.Main, selected = page.main) { page.open(BdPages.MAIN) }
-                    InjectedTabs(pages, page)
-                },
-                pinned = {
-                    BdRailTab(text.settings, BdIcons.Settings, selected = settingsOpen) { page.open(BdPages.SETTINGS) }
-                },
-            ) {
-                BdMainPage(page.main) {
-                    // 主背包的模板在上，快捷栏的在下，与玩家背包的排布相同
-                    BdInventorySection(text.templates, templates.subList(9, 36) + templates.subList(0, 9), slots)
-                    Spacer(Modifier.height(7.dp))
-                    BdSlotSection(text.equipment, templates.drop(36), slots)
-                    Spacer(Modifier.height(7.dp))
-                    BdInventorySection(text.inventory, playerSlots, slots)
+        BdMachineWindow(
+            title = text.title,
+            icon = icon,
+            pages = pages,
+            modifier = slots.areaModifier(),
+            settingsLabel = text.settings,
+            settingsContent = { shown ->
+                val settings by gameState { settingsCache.rows(container.machineSettings().snapshot()) }
+                if (settings.firstOrNull()?.section == null) BdSettingsHeading(text.settings)
+                BdMachineSettings(settings, shown) { pick ->
+                    gameThread.post { container.requestSetting(pick.setting, pick.value) }
                 }
-                InjectedPages(pages, page)
-                BdTabPage(settingsOpen) {
-                    val settings by gameState { machineSettingRows(container.machineSettings().snapshot()) }
-                    BdSectionLabel(text.settings)
-                    BdMachineSettings(settings, settingsOpen) { pick ->
-                        gameThread.post { container.requestSetting(pick.setting, pick.value) }
-                    }
-                }
-            }
+            },
+        ) {
+            BdInventorySection(text.templates, inventoryTemplates, slots)
+            Spacer(Modifier.height(6.dp))
+            BdSlotSection(text.equipment, equipmentTemplates, slots)
+            Spacer(Modifier.height(6.dp))
+            BdInventorySection(text.inventory, playerSlots, slots)
         }
     }
 }

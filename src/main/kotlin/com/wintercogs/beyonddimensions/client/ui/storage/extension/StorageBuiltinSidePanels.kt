@@ -1,4 +1,9 @@
-package com.wintercogs.beyonddimensions.client.ui.storage
+package com.wintercogs.beyonddimensions.client.ui.storage.extension
+
+import com.wintercogs.beyonddimensions.client.ui.storage.CategoryEditor
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageScreen
+import com.wintercogs.beyonddimensions.client.ui.storage.section.CategoryEditorPanel
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable

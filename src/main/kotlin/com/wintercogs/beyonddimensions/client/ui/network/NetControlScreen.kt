@@ -1,0 +1,236 @@
+package com.wintercogs.beyonddimensions.client.ui.network
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet
+import com.wintercogs.beyonddimensions.api.dimensionnet.NetControlAction
+import com.wintercogs.beyonddimensions.api.dimensionnet.NetPermissionlevel
+import com.wintercogs.beyonddimensions.client.ui.base.BdMenuScreen
+import com.wintercogs.beyonddimensions.client.ui.base.tr
+import com.wintercogs.beyonddimensions.client.ui.component.*
+import com.wintercogs.beyonddimensions.common.init.BDBlocks
+import com.wintercogs.beyonddimensions.common.init.BDItems
+import com.wintercogs.beyonddimensions.common.menu.NetControlMenu
+import dev.compixel.forge.item.ItemIcon
+import dev.compixel.host.gameState
+import dev.compixel.ui.ore.button.OreButton
+import dev.compixel.ui.ore.button.OreButtonStyle
+import dev.compixel.ui.ore.button.OreIconButton
+import dev.compixel.ui.ore.display.OreBadge
+import dev.compixel.ui.ore.display.OreCallout
+import dev.compixel.ui.ore.display.OreGlyph
+import dev.compixel.ui.ore.display.OreIcon
+import dev.compixel.ui.ore.display.OreText
+import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.layout.OreSurface
+import dev.compixel.ui.ore.layout.OreSurfaceStyle
+import dev.compixel.ui.ore.navigation.OreListItem
+import dev.compixel.ui.ore.overlay.OreTooltip
+import dev.compixel.ui.ore.overlay.OreTooltipMode
+import dev.compixel.ui.ore.theme.OreColors
+import dev.compixel.ui.ore.theme.OreTheme
+import net.minecraft.client.Minecraft
+import net.minecraft.network.chat.Component
+import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.item.ItemStack
+import java.util.UUID
+
+private const val PANEL_WIDTH = 98
+
+data class MemberView(
+    val id: UUID,
+    val name: String,
+    val role: NetPermissionlevel,
+    val actions: Set<NetControlAction>,
+    val self: Boolean,
+)
+
+/** 网络控制器：无边框斑马纹成员列表 + 右侧权限管理面板 */
+class NetControlScreen(menu: NetControlMenu, inventory: Inventory, title: Component) :
+    BdMenuScreen<NetControlMenu>(menu, title) {
+    private val text = NetControlText(title.string)
+
+    private var members = emptyList<NetControlMenu.Member>()
+    private var views = emptyList<MemberView>()
+
+    private fun readMembers(): List<MemberView> {
+        val current = container.members()
+        if (current !== members) {
+            members = current
+            val self = Minecraft.getInstance().player?.uuid
+            views =
+                current
+                    .map { member ->
+                        val actions = NetControlAction.entries.filter(member::allows).toSet()
+                        MemberView(member.id(), member.name(), member.role(), actions, member.id() == self)
+                    }
+                    .sortedWith(compareByDescending<MemberView> { it.role.ordinal }.thenBy { it.name.lowercase() })
+        }
+        return views
+    }
+
+    @Composable
+    override fun Content() {
+        val networkId by gameState { container.networkId() }
+        val networkName by gameState {
+            DimensionsNet.getNetworkName(container.networkId(), container.networkName()).string
+        }
+        val members by gameState { readMembers() }
+        var chosen by remember { mutableStateOf<UUID?>(null) }
+
+        if (members.isEmpty()) {
+            BdScreenFrame {}
+            return
+        }
+
+        val selected = members.find { it.id == chosen } ?: members.find { it.self } ?: members.first()
+        val windowWidth = (if (pages.isEmpty) 264 else 264 + MACHINE_RAIL_CHROME_WIDTH).dp
+
+        BdMachineWindow(
+            title = networkName,
+            icon = text.icon,
+            pages = pages,
+            tag = "#%04d".format(networkId),
+            width = windowWidth,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BdSectionLabel(
+                        title = text.members,
+                        trailing = {
+                            OreBadge(members.size.toString(), tone = OreTone.Neutral)
+                            Spacer(Modifier.width(3.dp))
+                            OreIconButton(
+                                contentDescription = text.refresh,
+                                onClick = { gameThread.post { container.refresh() } },
+                                modifier = Modifier.size(14.dp),
+                                style = OreButtonStyle.Ghost,
+                            ) {
+                                OreIcon(OreGlyph.CycleArrows, Modifier.size(8.dp))
+                            }
+                        },
+                    )
+                    OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
+                        BdScrollColumn(Modifier.padding(2.dp).heightIn(min = NETWORK_LIST_MIN_HEIGHT.dp, max = 196.dp)) {
+                            members.forEachIndexed { index, member ->
+                                MemberRow(member, selected = member == selected, striped = index % 2 == 1, text = text) {
+                                    chosen = member.id
+                                }
+                            }
+                            if (members.size == 1) {
+                                Spacer(Modifier.height(4.dp))
+                                OreCallout(text.alone, tone = OreTone.Info, icon = null)
+                            }
+                        }
+                    }
+                }
+                MemberPanel(selected, text, Modifier.width(PANEL_WIDTH.dp)) { action ->
+                    gameThread.post {
+                        container.request(NetControlMenu.Request(selected.id, action, selected.role))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class NetControlText(val title: String) {
+    val icon = ItemIcon.snapshot(ItemStack(BDBlocks.NET_CONTROL.get()))
+    val members = tr("ui.beyonddimensions.network.members")
+    val manage = tr("ui.beyonddimensions.network.manage")
+    val refresh = tr("ui.beyonddimensions.network.refresh")
+    val roles = NetPermissionlevel.entries.associateWith(::roleLabel)
+    val actions =
+        NetControlAction.entries.associateWith { tr("ui.beyonddimensions.network.action.${it.name.lowercase()}") }
+    val actionHints =
+        NetControlAction.entries.associateWith { tr("ui.beyonddimensions.network.action.${it.name.lowercase()}.hint") }
+    val leave = tr("ui.beyonddimensions.network.action.leave")
+    val leaveHint = tr("ui.beyonddimensions.network.action.leave.hint")
+    val you = tr("ui.beyonddimensions.network.you")
+    val alone =
+        tr(
+            "ui.beyonddimensions.network.alone",
+            tr(BDItems.NET_MEMBER_INVITER.get().descriptionId),
+            tr(BDItems.NET_MANAGER_INVITER.get().descriptionId),
+        )
+}
+
+@Composable
+private fun MemberRow(
+    member: MemberView,
+    selected: Boolean,
+    striped: Boolean,
+    text: NetControlText,
+    onSelect: () -> Unit,
+) {
+    val colors = OreTheme.colors
+    OreListItem(
+        selected = selected,
+        onClick = if (!selected) onSelect else null,
+        modifier = Modifier.fillMaxWidth(),
+        striped = striped,
+    ) {
+        RoleBadge(member.role, text.roles.getValue(member.role))
+        OreText(
+            member.name,
+            Modifier.weight(1f, fill = false),
+            color = colors[OreColors.text],
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (member.self) {
+            OreText(text.you, color = colors[OreColors.mutedText], style = OreTheme.typography.caption, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun MemberPanel(
+    member: MemberView,
+    text: NetControlText,
+    modifier: Modifier,
+    onAction: (NetControlAction) -> Unit,
+) {
+    val colors = OreTheme.colors
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BdSectionLabel(text.manage)
+        OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
+            Column(Modifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                OreText(member.name, color = colors[OreColors.text], maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    RoleBadge(member.role, text.roles.getValue(member.role))
+                    if (member.self) {
+                        OreText(
+                            text.you,
+                            color = colors[OreColors.mutedText],
+                            style = OreTheme.typography.caption,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (action in NetControlAction.entries) {
+                val leaving = member.self && action == NetControlAction.RemovePlayer
+                val label = if (leaving) text.leave else text.actions.getValue(action)
+                val hint = if (leaving) text.leaveHint else text.actionHints.getValue(action)
+                val danger = action == NetControlAction.RemovePlayer
+                val enabled = action in member.actions
+                OreTooltip(hint, Modifier.fillMaxWidth(), mode = OreTooltipMode.Immediate) {
+                    OreButton(
+                        text = label,
+                        onClick = { onAction(action) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = enabled,
+                        style = if (danger) OreButtonStyle.Danger else OreButtonStyle.Secondary,
+                    )
+                }
+            }
+        }
+    }
+}

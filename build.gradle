@@ -176,6 +176,8 @@ dependencies {
 
     // CompixelUI 单独安装：开发运行由 Kotlin for Forge 提供 Kotlin；标准版写进发布的 POM，引用 BD 的项目会自动带上它
     implementation "dev.compixel:compixel-neoforge-1.21.1:${compixel_version}"
+    compileOnly "org.jetbrains.kotlin:kotlin-stdlib:2.4.10"
+    compileOnly "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
     localRuntime "maven.modrinth:kotlin-for-forge:${kff_version}"
 
     // 引入对拼音库的依赖 并将其打包到模组

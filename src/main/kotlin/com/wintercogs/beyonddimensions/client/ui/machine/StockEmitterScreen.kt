@@ -1,20 +1,17 @@
 package com.wintercogs.beyonddimensions.client.ui.machine
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.api.registry.BDRegistries
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey
-import com.wintercogs.beyonddimensions.api.ui.page.BdPages
-import com.wintercogs.beyonddimensions.client.ui.base.*
-import com.wintercogs.beyonddimensions.client.ui.kit.*
-import com.wintercogs.beyonddimensions.client.ui.theme.Bd
-import com.wintercogs.beyonddimensions.client.ui.theme.BdColors
+import com.wintercogs.beyonddimensions.client.ui.base.BdInventoryScreen
+import com.wintercogs.beyonddimensions.client.ui.base.tr
+import com.wintercogs.beyonddimensions.client.ui.component.*
 import com.wintercogs.beyonddimensions.common.init.BDBlocks
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings
 import com.wintercogs.beyonddimensions.common.menu.NetStockEmitterMenu
@@ -22,12 +19,19 @@ import com.wintercogs.beyonddimensions.common.menu.widget.slot.AbstractStackType
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.host.gameState
+import dev.compixel.ui.ore.display.OreBadge
 import dev.compixel.ui.ore.display.OreText
+import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.input.OreLongField
+import dev.compixel.ui.ore.layout.OreSurface
+import dev.compixel.ui.ore.layout.OreSurfaceStyle
+import dev.compixel.ui.ore.theme.OreColors
+import dev.compixel.ui.ore.theme.OreTheme
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 
-/** 存量发信器：标记要监测的资源，设定发信条件与数量，下面是玩家背包；设置页是模糊匹配 */
+/** 存量发信器：标记要监测的资源，设定发信条件与阈值，下面是玩家背包；设置页是模糊匹配 */
 class StockEmitterScreen(menu: NetStockEmitterMenu, inventory: Inventory, title: Component) :
     BdInventoryScreen<NetStockEmitterMenu>(menu, title) {
     private val icon = ItemIcon.snapshot(ItemStack(BDBlocks.NET_STOCK_EMITTER.get()))
@@ -36,6 +40,7 @@ class StockEmitterScreen(menu: NetStockEmitterMenu, inventory: Inventory, title:
     private val text = StockEmitterText(title.string)
     private val emitSetting = BDRegistries.MACHINE_SETTINGS.getKey(BDMachineSettings.EMIT.get())
     private val editable = !inventory.player.isSpectator
+    private val settingsCache = MachineSettingsCache()
 
     private fun readMark(): String? {
         val key = (container.getSlot(markSlot) as AbstractStackTypedSlot).stack.key()
@@ -48,101 +53,83 @@ class StockEmitterScreen(menu: NetStockEmitterMenu, inventory: Inventory, title:
 
     @Composable
     override fun Content(slots: ComposeMenuSlots<NetStockEmitterMenu>) {
-        val colors = Bd.colors
-        val page = rememberPageSelection()
-        val settingsOpen = page.settings
-        BdScreenFrame {
-            BdTabbedWindow(
-                slots.areaModifier(),
-                width = SLOT_WINDOW_WIDTH.dp,
-                header = { BdHeader(icon, text.title, ::requestClose) },
-                tabs = {
-                    BdRailTab(text.title, BdIcons.Main, selected = page.main) { page.open(BdPages.MAIN) }
-                    InjectedTabs(pages, page)
-                },
-                pinned = {
-                    BdRailTab(text.settings, BdIcons.Settings, selected = settingsOpen) { page.open(BdPages.SETTINGS) }
-                },
-            ) {
-                BdMainPage(page.main) {
-                    val mark by gameState { readMark() }
-                    val amount by gameState { container.amount() }
-                    val threshold by gameState { container.threshold() }
-                    val emitting by gameState { container.emitting() }
-                    val condition by gameState {
-                        // 发信条件放在主页面
-                        machineSettingRows(
-                            container.machineSettings().snapshot()
-                        ).firstOrNull { it.setting == emitSetting }
-                    }
-                    BdSectionLabel(text.watched)
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.bdSlotFrame(colors)) { BdSlot(slots, markSlot) }
-                        Spacer(Modifier.width(6.dp))
-                        Column(Modifier.weight(1f)) {
-                            OreText(
-                                mark ?: text.unmarked,
-                                color = colors[if (mark != null) BdColors.text else BdColors.faint],
-                                maxLines = 1,
-                            )
-                            OreText(
-                                tr("ui.beyonddimensions.emitter.amount", formatExact(amount)),
-                                color = colors[BdColors.muted],
-                                style = Bd.caption,
-                                maxLines = 1,
-                            )
-                            Signal(emitting, text)
-                        }
-                    }
-                    Spacer(Modifier.height(7.dp))
-                    BdSectionLabel(text.condition)
-                    Spacer(Modifier.height(4.dp))
-                    condition?.let {
-                        BdMachineSettings(listOf(it), page.main) { pick ->
-                            gameThread.post { container.requestSetting(pick.setting, pick.value) }
-                        }
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    BdSettingRow(text.threshold) {
-                        BdNumberEditor(
-                            threshold,
-                            { value -> gameThread.post { container.requestThreshold(value) } },
-                            0L..Long.MAX_VALUE,
-                            editable,
-                        )
-                    }
-                    Spacer(Modifier.height(7.dp))
-                    BdInventorySection(text.inventory, playerSlots, slots)
+        val colors = OreTheme.colors
+        BdMachineWindow(
+            title = text.title,
+            icon = icon,
+            pages = pages,
+            modifier = slots.areaModifier(),
+            settingsLabel = text.settings,
+            settingsContent = { shown ->
+                val settings by gameState {
+                    settingsCache.rows(container.machineSettings().snapshot()).filter { it.setting != emitSetting }
                 }
-                InjectedPages(pages, page)
-                BdTabPage(settingsOpen) {
-                    val settings by gameState {
-                        machineSettingRows(container.machineSettings().snapshot()).filter { it.setting != emitSetting }
-                    }
-                    BdSectionLabel(text.settings)
-                    BdMachineSettings(settings, settingsOpen) { pick ->
-                        gameThread.post { container.requestSetting(pick.setting, pick.value) }
+                if (settings.firstOrNull()?.section == null) BdSettingsHeading(text.settings)
+                BdMachineSettings(settings, shown) { pick ->
+                    gameThread.post { container.requestSetting(pick.setting, pick.value) }
+                }
+            },
+        ) { shown ->
+            val mark by gameState { readMark() }
+            val amount by gameState { container.amount() }
+            val threshold by gameState { container.threshold() }
+            val emitting by gameState { container.emitting() }
+            val condition by gameState {
+                settingsCache.rows(container.machineSettings().snapshot()).firstOrNull { it.setting == emitSetting }
+            }
+
+            BdSectionLabel(
+                title = text.watched,
+                trailing = {
+                    OreBadge(
+                        text = if (emitting) text.on else text.off,
+                        tone = if (emitting) OreTone.Success else OreTone.Neutral,
+                    )
+                },
+            )
+            Spacer(Modifier.height(3.dp))
+            OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
+                Row(
+                    Modifier.fillMaxWidth().padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BdSlot(slots, markSlot)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        OreText(
+                            mark ?: text.unmarked,
+                            color = colors[if (mark != null) OreColors.text else OreColors.disabledText],
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        OreText(
+                            tr("ui.beyonddimensions.emitter.amount", formatExact(amount)),
+                            color = colors[OreColors.mutedText],
+                            style = OreTheme.typography.caption,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            condition?.let {
+                BdMachineSettings(listOf(it), shown) { pick ->
+                    gameThread.post { container.requestSetting(pick.setting, pick.value) }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            BdSettingRow(text.threshold) {
+                OreLongField(
+                    value = threshold,
+                    onValueChange = { value -> gameThread.post { container.requestThreshold(value) } },
+                    modifier = Modifier.width(78.dp),
+                    range = 0L..Long.MAX_VALUE,
+                    enabled = editable,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            BdInventorySection(text.inventory, playerSlots, slots)
         }
-    }
-}
-
-/** 是否正在输出红石信号：亮起的小方块与一行说明 */
-@Composable
-private fun Signal(emitting: Boolean, text: StockEmitterText) {
-    val colors = Bd.colors
-    val tint = if (emitting) colors[BdColors.online] else colors[BdColors.faint]
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(5.dp)
-                .background(if (emitting) tint else colors[BdColors.sunken])
-                .border(1.dp, if (emitting) tint else colors[BdColors.lineStrong])
-        )
-        Spacer(Modifier.width(3.dp))
-        OreText(if (emitting) text.on else text.off, color = tint, style = Bd.caption, maxLines = 1)
     }
 }
 
@@ -153,6 +140,5 @@ private class StockEmitterText(val title: String) {
     val unmarked = tr("ui.beyonddimensions.emitter.unmarked")
     val on = tr("ui.beyonddimensions.emitter.on")
     val off = tr("ui.beyonddimensions.emitter.off")
-    val condition = tr("ui.beyonddimensions.emitter.condition")
     val threshold = tr("ui.beyonddimensions.emitter.threshold")
 }

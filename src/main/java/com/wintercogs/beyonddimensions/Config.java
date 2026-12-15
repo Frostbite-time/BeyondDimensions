@@ -136,7 +136,7 @@ public class Config
                     .define("search", "");
             STORAGE_RIGHT_CLICK_MENU = builder
                     .comment("空手右键存储里的资源时是否打开菜单（取出指定数量、加入分类）；关闭此项则像原版一样取出一半")
-                    .define("right_click_menu", true);
+                    .define("right_click_menu", false);
             STORAGE_WORKBENCH = builder
                     .comment("工作区显示的工作台，在界面中用工作区左上角的下拉框选择")
                     .define("workbench", "beyonddimensions:crafting");

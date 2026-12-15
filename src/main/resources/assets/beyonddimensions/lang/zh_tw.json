@@ -148,6 +148,7 @@
   "message.beyonddimensions.menu_action.data": "操作資料無效",
   "message.beyonddimensions.menu_action.rejected": "伺服器拒絕了這次操作",
   "ui.beyonddimensions.inventory": "背包",
+  "ui.beyonddimensions.colors": "配色方案",
   "ui.beyonddimensions.scheme.casing": "超維機殼",
   "ui.beyonddimensions.scheme.glass": "玻璃",
   "ui.beyonddimensions.scheme.vanilla": "原版",

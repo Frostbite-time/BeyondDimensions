@@ -148,6 +148,7 @@
   "message.beyonddimensions.menu_action.data": "操作のデータが無効です",
   "message.beyonddimensions.menu_action.rejected": "サーバーがこの操作を拒否しました",
   "ui.beyonddimensions.inventory": "インベントリ",
+  "ui.beyonddimensions.colors": "カラーテーマ",
   "ui.beyonddimensions.scheme.casing": "次元を超えての筐体",
   "ui.beyonddimensions.scheme.glass": "ガラス",
   "ui.beyonddimensions.scheme.vanilla": "バニラ",

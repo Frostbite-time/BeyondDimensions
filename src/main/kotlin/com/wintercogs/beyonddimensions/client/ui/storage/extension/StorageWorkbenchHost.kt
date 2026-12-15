@@ -1,21 +1,18 @@
-package com.wintercogs.beyonddimensions.client.ui.storage
+package com.wintercogs.beyonddimensions.client.ui.storage.extension
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import com.mojang.logging.LogUtils
-import com.wintercogs.beyonddimensions.Config
 import com.wintercogs.beyonddimensions.api.menu.widget.ClearableWidget
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageWorkbench
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageWorkbenchContext
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageWorkbenchScope
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageWorkbenches
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
-import com.wintercogs.beyonddimensions.config.ClientConfigRuntime
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.host.GameThread
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.resources.ResourceLocation
 
 /** 下拉框里的一个工作台，打开界面时取一次；[holdsItems] 时它的菜单部件放着玩家的物品，显示退回方向按钮 */
 @Immutable
@@ -106,31 +103,5 @@ class StorageWorkbenchHost(
 
     private companion object {
         val logger = LogUtils.getLogger()
-    }
-}
-
-/** 玩家选的工作台与工作区是否展开：所有存储界面共用，写进客户端配置 */
-object StorageWorkbenchChoice {
-    @JvmStatic
-    fun select(id: String) {
-        if (id == ClientConfigRuntime.storageWorkbench) return
-        ClientConfigRuntime.storageWorkbench = id
-        Config.INSTANCE.clientConfig.STORAGE_WORKBENCH.set(id)
-        Config.INSTANCE.clientConfig.STORAGE_WORKBENCH.save()
-    }
-
-    @JvmStatic
-    fun show(shown: Boolean) {
-        if (shown == ClientConfigRuntime.storageWorkbenchShown) return
-        ClientConfigRuntime.storageWorkbenchShown = shown
-        Config.INSTANCE.clientConfig.STORAGE_WORKBENCH_SHOWN.set(shown)
-        Config.INSTANCE.clientConfig.STORAGE_WORKBENCH_SHOWN.save()
-    }
-
-    /** 配方查看器把配方填进某个工作台后调用：换到它并展开工作区，让玩家看到填好的输入 */
-    @JvmStatic
-    fun reveal(workbench: ResourceLocation) {
-        select(workbench.toString())
-        show(true)
     }
 }

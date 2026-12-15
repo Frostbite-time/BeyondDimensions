@@ -1,4 +1,6 @@
-package com.wintercogs.beyonddimensions.client.ui.storage
+package com.wintercogs.beyonddimensions.client.ui.storage.extension
+
+import com.wintercogs.beyonddimensions.client.ui.storage.SIDE_PANEL_CHROME_WIDTH
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable

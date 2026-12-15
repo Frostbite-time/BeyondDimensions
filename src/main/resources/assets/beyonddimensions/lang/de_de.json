@@ -148,6 +148,7 @@
   "message.beyonddimensions.menu_action.data": "Die Aktionsdaten waren ungültig",
   "message.beyonddimensions.menu_action.rejected": "Der Server hat die Aktion abgelehnt",
   "ui.beyonddimensions.inventory": "Inventar",
+  "ui.beyonddimensions.colors": "Farbschema",
   "ui.beyonddimensions.scheme.casing": "Gehäuse (Jenseits der Dimensionen)",
   "ui.beyonddimensions.scheme.glass": "Glas",
   "ui.beyonddimensions.scheme.vanilla": "Vanilla",

@@ -148,6 +148,7 @@
   "message.beyonddimensions.menu_action.data": "Данные действия недействительны",
   "message.beyonddimensions.menu_action.rejected": "Сервер отклонил действие",
   "ui.beyonddimensions.inventory": "Инвентарь",
+  "ui.beyonddimensions.colors": "Цветовая схема",
   "ui.beyonddimensions.scheme.casing": "Корпус «За Гранью Измерений»",
   "ui.beyonddimensions.scheme.glass": "Стекло",
   "ui.beyonddimensions.scheme.vanilla": "Ванильная",

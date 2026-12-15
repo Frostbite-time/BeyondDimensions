@@ -148,6 +148,7 @@
   "message.beyonddimensions.menu_action.data": "작업 데이터가 올바르지 않습니다",
   "message.beyonddimensions.menu_action.rejected": "서버가 이 작업을 거부했습니다",
   "ui.beyonddimensions.inventory": "인벤토리",
+  "ui.beyonddimensions.colors": "색상 테마",
   "ui.beyonddimensions.scheme.casing": "차원을 넘어 케이싱",
   "ui.beyonddimensions.scheme.glass": "유리",
   "ui.beyonddimensions.scheme.vanilla": "바닐라",

@@ -6,9 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.wintercogs.beyonddimensions.api.ui.page.BdPages
-import com.wintercogs.beyonddimensions.client.ui.base.*
-import com.wintercogs.beyonddimensions.client.ui.kit.*
+import com.wintercogs.beyonddimensions.client.ui.base.BdInventoryScreen
+import com.wintercogs.beyonddimensions.client.ui.base.tr
+import com.wintercogs.beyonddimensions.client.ui.component.*
 import com.wintercogs.beyonddimensions.common.init.BDBlocks
 import com.wintercogs.beyonddimensions.common.menu.NetPumpMenu
 import dev.compixel.forge.item.ItemIcon
@@ -25,39 +25,27 @@ class PumpScreen(menu: NetPumpMenu, inventory: Inventory, title: Component) :
     private val filterSlots = menu.flagSlotIds()
     private val playerSlots = menu.playerSlotIds()
     private val text = PumpText(title.string)
-    private val sides = machineSidesView(menu.be)
+    private val settingsCache = MachineSettingsCache(machineSidesView(menu.be))
 
     @Composable
     override fun Content(slots: ComposeMenuSlots<NetPumpMenu>) {
-        val page = rememberPageSelection()
-        val settingsOpen = page.settings
-        BdScreenFrame {
-            BdTabbedWindow(
-                slots.areaModifier(),
-                width = SLOT_WINDOW_WIDTH.dp,
-                header = { BdHeader(icon, text.title, ::requestClose) },
-                tabs = {
-                    BdRailTab(text.title, BdIcons.Main, selected = page.main) { page.open(BdPages.MAIN) }
-                    InjectedTabs(pages, page)
-                },
-                pinned = {
-                    BdRailTab(text.settings, BdIcons.Settings, selected = settingsOpen) { page.open(BdPages.SETTINGS) }
-                },
-            ) {
-                BdMainPage(page.main) {
-                    BdSlotSection(text.filters, filterSlots, slots)
-                    Spacer(Modifier.height(7.dp))
-                    BdInventorySection(text.inventory, playerSlots, slots)
+        BdMachineWindow(
+            title = text.title,
+            icon = icon,
+            pages = pages,
+            modifier = slots.areaModifier(),
+            settingsLabel = text.settings,
+            settingsContent = { shown ->
+                val settings by gameState { settingsCache.rows(container.machineSettings().snapshot()) }
+                if (settings.firstOrNull()?.section == null) BdSettingsHeading(text.settings)
+                BdMachineSettings(settings, shown) { pick ->
+                    gameThread.post { container.requestSetting(pick.setting, pick.value) }
                 }
-                InjectedPages(pages, page)
-                BdTabPage(settingsOpen) {
-                    val settings by gameState { machineSettingRows(container.machineSettings().snapshot(), sides) }
-                    BdSectionLabel(text.settings)
-                    BdMachineSettings(settings, settingsOpen) { pick ->
-                        gameThread.post { container.requestSetting(pick.setting, pick.value) }
-                    }
-                }
-            }
+            },
+        ) {
+            BdSlotSection(text.filters, filterSlots, slots)
+            Spacer(Modifier.height(6.dp))
+            BdInventorySection(text.inventory, playerSlots, slots)
         }
     }
 }

@@ -1,4 +1,5 @@
 {
   "format": 1,
-  "order": ["casing", "glass", "vanilla", "brass"]
+  "default": "default",
+  "order": ["default", "light", "casing"]
 }
