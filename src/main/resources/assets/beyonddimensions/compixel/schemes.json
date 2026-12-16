@@ -1,5 +1,5 @@
 {
   "format": 1,
-  "default": "default",
+  "default": "casing",
   "order": ["default", "light", "casing"]
 }
