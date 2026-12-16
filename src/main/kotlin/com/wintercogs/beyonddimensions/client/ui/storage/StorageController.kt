@@ -7,7 +7,6 @@ import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey
 import com.wintercogs.beyonddimensions.client.ui.base.resourceIcon
 import com.wintercogs.beyonddimensions.client.ui.storage.extension.StorageWorkbenchHost
 import com.wintercogs.beyonddimensions.client.ui.storage.extension.sendWorkbenchPreference
-import com.wintercogs.beyonddimensions.client.ui.storage.section.ToolbarSize
 import com.wintercogs.beyonddimensions.client.ui.storage.section.bottomHeight
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import com.wintercogs.beyonddimensions.common.menu.interaction.ResourceContents
@@ -73,7 +72,6 @@ class StorageController(
 
     // 格子的行列按工作区展开与否定下；配方查看器在别处展开工作区时据此重新排
     private var fittedShown = false
-    private var toolbar = ToolbarSize()
 
     // 同一条搜索式始终用同一个查询对象，分类的匹配结果才能缓存
     private val queries = HashMap<String, ClientNetStorageSearchHelper.Query>()
@@ -416,16 +414,6 @@ class StorageController(
         fitViewport()
     }
 
-    internal fun updateToolbarSize(measured: ToolbarSize) {
-        if (toolbar == measured) return
-        val previous = toolbar
-        toolbar = measured
-        if (previous.extraHeight(contentWidth(columns)) != measured.extraHeight(contentWidth(columns))) fitViewport()
-    }
-
-    private fun extraHeight(width: Int, shown: Boolean) =
-        bottomHeight(width, workbenches, shown) + toolbar.extraHeight(width)
-
     /** 计算存储界面在当前帧缓冲与原版 [guiScale] 下使用的整数缩放倍率 */
     fun effectiveScale(framebufferWidth: Int, framebufferHeight: Int, guiScale: Int): Int =
         storageUiScale(
@@ -437,7 +425,7 @@ class StorageController(
             sidePanelWidth = sidePanelWidth(),
             preferredColumns = ClientConfigRuntime.storageColumns,
             preferredRows = ClientConfigRuntime.storageRows,
-            bottomHeight = { width -> extraHeight(width, shown = !workbenches.isEmpty) },
+            bottomHeight = { width -> bottomHeight(width, workbenches, shown = !workbenches.isEmpty) },
         )
 
     /** 按屏幕尺寸与工作区定下格子的实际行列，设到菜单上 */
@@ -452,7 +440,7 @@ class StorageController(
             sidePanelWidth = sidePanelWidth(),
             preferredColumns = ClientConfigRuntime.storageColumns,
             preferredRows = ClientConfigRuntime.storageRows,
-            bottomHeight = { width -> extraHeight(width, shown) },
+            bottomHeight = { width -> bottomHeight(width, workbenches, shown) },
         )
         menu.setViewport(columns, rows)
     }

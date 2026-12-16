@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.zIndex
-import com.wintercogs.beyonddimensions.client.ui.base.BdPopoverGuard
 import com.wintercogs.beyonddimensions.client.ui.component.BdScrollColumn
 import dev.compixel.forge.item.MinecraftItemIcon
 import dev.compixel.host.gameState
@@ -205,8 +204,6 @@ private fun CategoryTabView(
     val hovered by interaction.collectIsHoveredAsState()
     var menuAt by remember { mutableStateOf<IntOffset?>(null) }
 
-    BdPopoverGuard(menuAt != null)
-
     val bg =
         when {
             selected -> colors[OreColors.rowSelected]
@@ -334,7 +331,6 @@ private fun CategoryListDropdown(
     text: StorageText,
 ) {
     var open by remember { mutableStateOf(false) }
-    BdPopoverGuard(open)
     Box {
         OreIconButton(
             contentDescription = text.categoryList,

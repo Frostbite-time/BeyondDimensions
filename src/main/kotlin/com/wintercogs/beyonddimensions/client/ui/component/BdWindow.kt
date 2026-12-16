@@ -356,6 +356,7 @@ fun BdMachineWindow(
     width: Dp = Dp.Unspecified,
     settingsLabel: String = remember { tr("ui.beyonddimensions.machine.settings") },
     settingsContent: (@Composable ColumnScope.(shown: Boolean) -> Unit)? = null,
+    framed: Boolean = true,
     mainContent: @Composable ColumnScope.(shown: Boolean) -> Unit,
 ) {
     val page = rememberPageSelection()
@@ -365,7 +366,7 @@ fun BdMachineWindow(
         if (width.isSpecified) width
         else if (showRail) MACHINE_SLOT_WINDOW_WIDTH.dp else COMPACT_SLOT_WINDOW_WIDTH.dp
 
-    BdScreenFrame {
+    val window: @Composable () -> Unit = {
         BdTabbedWindow(
             modifier = modifier,
             width = resolvedWidth,
@@ -396,6 +397,8 @@ fun BdMachineWindow(
             }
         }
     }
+
+    if (framed) BdScreenFrame { window() } else window()
 }
 
 @Composable

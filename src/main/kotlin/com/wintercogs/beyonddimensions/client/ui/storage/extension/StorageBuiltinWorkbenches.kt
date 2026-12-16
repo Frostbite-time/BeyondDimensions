@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.api.ui.storage.*
-import com.wintercogs.beyonddimensions.client.ui.base.BdPopoverGuard
 import com.wintercogs.beyonddimensions.client.ui.base.tr
 import com.wintercogs.beyonddimensions.client.ui.component.BdSlot
 import com.wintercogs.beyonddimensions.client.ui.component.BdSlotGrid
@@ -144,7 +143,6 @@ internal object CraftingWorkbench : StorageWorkbench {
 @Composable
 private fun RecipeChooser(choices: List<ComposeRecipeChoices.Choice>, label: String, onChoose: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    BdPopoverGuard(open)
     Box {
         OreButton(
             onClick = { open = !open },

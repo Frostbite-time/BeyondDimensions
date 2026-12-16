@@ -408,8 +408,6 @@ private fun StorageView(
     val text = layout.text
     val page = rememberPageSelection()
     val settingsOpen = page.settings
-    val popovers = remember { BdPopovers() }
-    slots.Interaction(enabled = popovers.open == 0)
 
     val searchFocus = remember { FocusRequester() }
     var searchFocused by remember { mutableStateOf(false) }
@@ -429,122 +427,120 @@ private fun StorageView(
         if (activePanel != null && !page.main) page.open(BdPages.MAIN)
     }
 
-    CompositionLocalProvider(LocalBdPopovers provides popovers) {
-        BdScreenFrame {
-            val width = contentWidth(gridColumns)
-            val lastPanel = remember { arrayOfNulls<ActiveSidePanel>(1) }
-            activePanel?.let { lastPanel[0] = it }
-            val panelWidth by
-                animateIntAsState(
-                    activePanel?.totalWidth ?: 0,
-                    tween(SIDE_PANEL_MILLIS, easing = FastOutSlowInEasing),
-                    label = "side panel",
-                )
-            val mainAlpha by animateFloatAsState(if (page.main) 1f else 0f, tween(140), label = "side panel fade")
+    BdScreenFrame {
+        val width = contentWidth(gridColumns)
+        val lastPanel = remember { arrayOfNulls<ActiveSidePanel>(1) }
+        activePanel?.let { lastPanel[0] = it }
+        val panelWidth by
+            animateIntAsState(
+                activePanel?.totalWidth ?: 0,
+                tween(SIDE_PANEL_MILLIS, easing = FastOutSlowInEasing),
+                label = "side panel",
+            )
+        val mainAlpha by animateFloatAsState(if (page.main) 1f else 0f, tween(140), label = "side panel fade")
 
-            BdTabbedWindow(
-                modifier =
-                    slots.areaModifier()
-                        .onPointerEvent(PointerEventType.Scroll) { event ->
-                            if (event.changes.any { it.isConsumed }) return@onPointerEvent
-                            val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-                            if (delta != 0f && page.main) act { scrollBy(if (delta > 0) 1 else -1) }
+        BdTabbedWindow(
+            modifier =
+                slots.areaModifier()
+                    .onPointerEvent(PointerEventType.Scroll) { event ->
+                        if (event.changes.any { it.isConsumed }) return@onPointerEvent
+                        val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                        if (delta != 0f && page.main) act { scrollBy(if (delta > 0) 1 else -1) }
+                    }
+                    .onPreviewKeyEvent { event ->
+                        if (!page.main || event.key != Key.Tab) return@onPreviewKeyEvent false
+                        if (event.type == KeyEventType.KeyDown) {
+                            if (searchFocused) focusManager.clearFocus() else searchFocus.requestFocus()
                         }
-                        .onPreviewKeyEvent { event ->
-                            if (!page.main || popovers.open != 0 || event.key != Key.Tab) return@onPreviewKeyEvent false
-                            if (event.type == KeyEventType.KeyDown) {
-                                if (searchFocused) focusManager.clearFocus() else searchFocus.requestFocus()
-                            }
-                            true
-                        }
-                        .focusProperties {
-                            onEnter = {
-                                if (
-                                    page.main && popovers.open == 0 &&
-                                        (requestedFocusDirection == FocusDirection.Next ||
-                                            requestedFocusDirection == FocusDirection.Previous)
-                                ) {
-                                    searchFocus.requestFocus()
-                                }
-                            }
-                        }
-                        .focusGroup(),
-                width = (CHROME_WIDTH + width + panelWidth).dp,
-                header = { StorageHeader(controller, layout) },
-                tabs = {
-                    BdRailTab(text.storage, selected = page.main, onClick = { page.open(BdPages.MAIN) }) {
-                        OreIcon(BdIcons.Storage)
+                        true
                     }
-                    InjectedTabs(pages, page)
-                    if (layout.workbenches.isNotEmpty() || layout.showSwitcher) {
-                        OreDivider(Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
-                    }
-                    if (layout.workbenches.isNotEmpty()) {
-                        val hide = page.main && workbenchShown
-                        BdWorkbenchAction(
-                            label = if (hide) text.hideWorkbench else text.showWorkbench,
-                            onClick = {
-                                act { setShowWorkbench(!hide) }
-                                page.open(BdPages.MAIN)
-                            },
-                        )
-                    }
-                    if (layout.showSwitcher) {
-                        BdRailAction(label = text.switcher, onClick = { act { openSwitcher() } }) {
-                            OreIcon(BdIcons.SwitchNetwork, shadowColor = Color.Transparent)
-                        }
-                    }
-                },
-                pinned = {
-                    BdRailTab(text.view, selected = settingsOpen, onClick = { page.open(BdPages.SETTINGS) }) {
-                        OreIcon(OreGlyph.Gear)
-                    }
-                },
-            ) {
-                BdMainPage(page.main) {
-                    StorageToolbar(controller, act, text, width, searchFocus) { searchFocused = it }
-                    Spacer(Modifier.height(3.dp))
-                    StorageCategoryBar(controller, act, text, width)
-                    Spacer(Modifier.height(3.dp))
-                    StorageSlotBay(controller, slots, layout.storageStart, gridColumns, gridRows, act, text)
-                    WorkbenchAndInventory(controller, workbenchShown, act, slots, layout, workbenches, width)
-                    Spacer(Modifier.width((width + panelWidth).dp))
-                }
-                val panel = lastPanel[0]
-                if (panelWidth > 0 && panel != null) {
-                    Box(
-                        Modifier.matchParentSize()
-                            .padding(
-                                top = PAGE_PADDING_TOP.dp,
-                                bottom = PAGE_PADDING_BOTTOM.dp,
-                                end = PAGE_PADDING_X.dp,
-                            )
-                            .graphicsLayer { alpha = mainAlpha },
-                        contentAlignment = Alignment.TopEnd,
-                    ) {
-                        Box(Modifier.width(panelWidth.dp).fillMaxHeight().clipToBounds()) {
-                            Row(
-                                Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
-                                    .width(panel.totalWidth.dp)
-                                    .fillMaxHeight()
+                    .focusProperties {
+                        onEnter = {
+                            if (
+                                page.main &&
+                                    (requestedFocusDirection == FocusDirection.Next ||
+                                        requestedFocusDirection == FocusDirection.Previous)
                             ) {
-                                Spacer(Modifier.width(GAP.dp))
-                                OreVerticalDivider()
-                                Spacer(Modifier.width(GAP.dp))
-                                key(panel.id) {
-                                    BdScrollColumn(Modifier.width(panel.contentWidth.dp).fillMaxHeight()) {
-                                        with(sidePanels) {
-                                            Content(panel.id, shown = activePanel?.id == panel.id && page.main)
-                                        }
+                                searchFocus.requestFocus()
+                            }
+                        }
+                    }
+                    .focusGroup(),
+            width = (CHROME_WIDTH + width + panelWidth).dp,
+            header = { StorageHeader(controller, layout) },
+            tabs = {
+                BdRailTab(text.storage, selected = page.main, onClick = { page.open(BdPages.MAIN) }) {
+                    OreIcon(BdIcons.Storage)
+                }
+                InjectedTabs(pages, page)
+                if (layout.workbenches.isNotEmpty() || layout.showSwitcher) {
+                    OreDivider(Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                }
+                if (layout.workbenches.isNotEmpty()) {
+                    val hide = page.main && workbenchShown
+                    BdWorkbenchAction(
+                        label = if (hide) text.hideWorkbench else text.showWorkbench,
+                        onClick = {
+                            act { setShowWorkbench(!hide) }
+                            page.open(BdPages.MAIN)
+                        },
+                    )
+                }
+                if (layout.showSwitcher) {
+                    BdRailAction(label = text.switcher, onClick = { act { openSwitcher() } }) {
+                        OreIcon(BdIcons.SwitchNetwork, shadowColor = Color.Transparent)
+                    }
+                }
+            },
+            pinned = {
+                BdRailTab(text.view, selected = settingsOpen, onClick = { page.open(BdPages.SETTINGS) }) {
+                    OreIcon(OreGlyph.Gear)
+                }
+            },
+        ) {
+            BdMainPage(page.main) {
+                StorageToolbar(controller, act, text, width, searchFocus) { searchFocused = it }
+                Spacer(Modifier.height(3.dp))
+                StorageCategoryBar(controller, act, text, width)
+                Spacer(Modifier.height(3.dp))
+                StorageSlotBay(controller, slots, layout.storageStart, gridColumns, gridRows, act, text)
+                WorkbenchAndInventory(controller, workbenchShown, act, slots, layout, workbenches, width)
+                Spacer(Modifier.width((width + panelWidth).dp))
+            }
+            val panel = lastPanel[0]
+            if (panelWidth > 0 && panel != null) {
+                Box(
+                    Modifier.matchParentSize()
+                        .padding(
+                            top = PAGE_PADDING_TOP.dp,
+                            bottom = PAGE_PADDING_BOTTOM.dp,
+                            end = PAGE_PADDING_X.dp,
+                        )
+                        .graphicsLayer { alpha = mainAlpha },
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    Box(Modifier.width(panelWidth.dp).fillMaxHeight().clipToBounds()) {
+                        Row(
+                            Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                                .width(panel.totalWidth.dp)
+                                .fillMaxHeight()
+                        ) {
+                            Spacer(Modifier.width(GAP.dp))
+                            OreVerticalDivider()
+                            Spacer(Modifier.width(GAP.dp))
+                            key(panel.id) {
+                                BdScrollColumn(Modifier.width(panel.contentWidth.dp).fillMaxHeight()) {
+                                    with(sidePanels) {
+                                        Content(panel.id, shown = activePanel?.id == panel.id && page.main)
                                     }
                                 }
                             }
                         }
                     }
                 }
-                InjectedPages(pages, page)
-                BdTabPage(settingsOpen) { StorageViewOptions(controller, act, text, settingsOpen) }
             }
+            InjectedPages(pages, page)
+            BdTabPage(settingsOpen) { StorageViewOptions(controller, act, text, settingsOpen) }
         }
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.wintercogs.beyonddimensions.client.ui.base.BdPopoverGuard
 import com.wintercogs.beyonddimensions.client.ui.component.BdPlayerInventory
 import com.wintercogs.beyonddimensions.client.ui.component.BdSectionLabel
 import com.wintercogs.beyonddimensions.client.ui.component.SLOT_PITCH
@@ -224,8 +223,6 @@ private fun WorkbenchChooser(
     val current = workbenches.firstOrNull { it.id == selected } ?: return
     val enabled = workbenches.size > 1
     var open by remember { mutableStateOf(false) }
-
-    BdPopoverGuard(open)
 
     if (!enabled) {
         OreText(

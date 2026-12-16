@@ -28,9 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.wintercogs.beyonddimensions.client.ui.storage.contentWidth
-import kotlin.math.ceil
-import com.wintercogs.beyonddimensions.client.ui.base.BdPopoverGuard
+import com.wintercogs.beyonddimensions.client.ui.component.BdIcons
 import com.wintercogs.beyonddimensions.client.ui.component.BdSettingRow
 import com.wintercogs.beyonddimensions.common.menu.widget.StorageSort
 import dev.compixel.host.gameState
@@ -54,40 +52,22 @@ import dev.compixel.ui.ore.theme.OreTheme
 /** 工具栏高度（与 OreTextField 默认高度一致） */
 internal const val TOOLBAR_HEIGHT = 16
 private const val TOOLBAR_GAP = 4
-private const val MIN_SEARCH_WIDTH = 80 // 搜索、帮助和边距占 34 dp，另给输入内容留空间
-private const val SORT_CHROME = 2 * 8 + 2 * 3 + 2 * 5 // 两枚图标、间距和内边距
+private const val SORT_BUTTON_WIDTH = 31 // 4dp 边距 + 8dp 排序方式 + 3dp 间隔 + 1dp 分割线 + 3dp 间隔 + 8dp 排序顺序 + 4dp 边距
 private val SORT_POPOVER_MAX_WIDTH = 224.dp
 private val SORT_POPOVER_PADDING = 6.dp
 private val SORT_GRID_GAP = 1.dp
 private val SORT_ROW_MIN_HEIGHT = 14.dp
 
-/** 只把与当前选项无关的测量结果交给游戏线程，视口和工具栏共享同一份分行规则。 */
-internal data class ToolbarSize(val sortWidth: Int = 0, val sortHeight: Int = TOOLBAR_HEIGHT) {
-    fun stacked(width: Int) = width < MIN_SEARCH_WIDTH + TOOLBAR_GAP + sortWidth
-
-    fun extraHeight(width: Int) = if (stacked(width)) TOOLBAR_GAP + sortHeight else 0
-}
-
-@Composable
-private fun rememberToolbarSize(text: StorageText): ToolbarSize {
-    val measurer = rememberTextMeasurer()
-    val style = OreTheme.typography.label
-    val density = LocalDensity.current
-    return remember(text, style, measurer, density) {
-        with(density) {
-            val labels = text.sortNames.values
-            val longest = labels.maxOf { measurer.measure(it, style, softWrap = false).size.width }
-            val width = ceil(longest / this.density).toInt() + SORT_CHROME + 1
-            // 极长的资源包译名即使单独占一行仍可能换行，按最窄九列预留所有选项需要的高度。
-            if (width <= contentWidth(9)) ToolbarSize(width)
-            else {
-                val limit = Constraints(maxWidth = (contentWidth(9) - SORT_CHROME).dp.roundToPx())
-                val height = labels.maxOf { measurer.measure(it, style, constraints = limit).size.height }
-                ToolbarSize(width, maxOf(TOOLBAR_HEIGHT, ceil(height / this.density).toInt() + 4))
-            }
-        }
+private fun sortIcon(policy: StorageSort): String =
+    when (policy) {
+        StorageSort.NAME -> BdIcons.SortName
+        StorageSort.QUANTITY -> BdIcons.SortQuantity
+        StorageSort.MODID -> BdIcons.SortMod
+        StorageSort.CREATIVE_TAB -> BdIcons.SortCreativeTab
+        StorageSort.MAX_STACK -> BdIcons.SortMaxStack
+        StorageSort.INSERTED_TIME -> BdIcons.SortInsertedTime
+        StorageSort.MODIFIED_TIME -> BdIcons.SortModifiedTime
     }
-}
 
 /**
  * 输入框的本地文字，不必等一刻的往返。快照带回的较早文字不算外部改动；
@@ -117,7 +97,7 @@ internal fun rememberLocalText(external: String): LocalText {
     return text
 }
 
-/** 存储顶部工具栏：左侧 OreTextField 搜索框（右键清空，悬停查看语法），右侧紧凑排序弹出按钮 */
+/** 存储顶部工具栏：左侧 OreTextField 搜索框（右键清空，悬停查看语法），右侧双图标排序按钮（左方式｜右顺序） */
 @Composable
 internal fun StorageToolbar(
     controller: StorageController,
@@ -129,20 +109,17 @@ internal fun StorageToolbar(
 ) {
     val externalSearch by gameState { controller.searchText }
     val sort by gameState { controller.sort }
+    val secondarySort by gameState { controller.secondarySort }
     val reverse by gameState { controller.reverse }
     val search = rememberLocalText(externalSearch)
     val colors = OreTheme.colors
     var sortOpen by remember { mutableStateOf(false) }
 
-    BdPopoverGuard(sortOpen)
-
-    val size = rememberToolbarSize(text)
-    LaunchedEffect(size) { act { updateToolbarSize(size) } }
-    val stacked = size.stacked(width)
-    val buttonWidth = if (stacked) width else size.sortWidth
-    val buttonHeight = if (stacked) size.sortHeight else TOOLBAR_HEIGHT
-
-    val searchField: @Composable (Modifier) -> Unit = { fieldModifier ->
+    Row(
+        Modifier.width(width.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TOOLBAR_GAP.dp),
+    ) {
         OreTextField(
             value = search.value,
             onValueChange = { search.edit(it) { value -> act { search(value) } } },
@@ -163,7 +140,8 @@ internal fun StorageToolbar(
                 }
             },
             modifier =
-                fieldModifier.height(TOOLBAR_HEIGHT.dp)
+                Modifier.weight(1f)
+                    .height(TOOLBAR_HEIGHT.dp)
                     .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                         if (event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
                             if (search.value.isNotEmpty()) {
@@ -175,27 +153,63 @@ internal fun StorageToolbar(
                     .focusRequester(searchFocus)
                     .onFocusChanged { onSearchFocus(it.hasFocus) },
         )
-    }
-    val sortButton: @Composable () -> Unit = {
         Box {
-            OreButton(
-                onClick = { sortOpen = !sortOpen },
-                modifier = Modifier.size(buttonWidth.dp, buttonHeight.dp),
-                style = OreButtonStyle.InlineTonal,
-                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+            OreTooltip(
+                tooltip = {
+                    val style = OreTheme.typography.caption
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        OreText(text.sort, style = style, color = colors[OreColors.mutedText], maxLines = 1)
+                        OreText(
+                            text.sortNames[sort] ?: text.sort,
+                            style = style,
+                            color = colors[OreColors.text],
+                            maxLines = 1,
+                        )
+                    }
+                    secondarySort?.let { secondary ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            OreText(text.secondarySort, style = style, color = colors[OreColors.mutedText], maxLines = 1)
+                            OreText(
+                                text.sortNames[secondary] ?: "",
+                                style = style,
+                                color = colors[OreColors.text],
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (reverse) {
+                        OreText(text.reverse, style = style, color = colors[OreColors.indicator], maxLines = 1)
+                    }
+                },
+                enabled = !sortOpen,
+                mode = OreTooltipMode.Immediate,
             ) {
-                OreIcon(OreGlyph.Sort, Modifier.size(8.dp), shadowColor = Color.Transparent)
-                OreText(
-                    text.sortNames[sort] ?: text.sort,
-                    style = OreTheme.typography.label,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                OreIcon(
-                    if (reverse) OreGlyph.ArrowUp else OreGlyph.ArrowDown,
-                    Modifier.size(8.dp),
-                    color = colors[OreColors.indicator],
-                    shadowColor = Color.Transparent,
-                )
+                OreButton(
+                    onClick = { sortOpen = !sortOpen },
+                    modifier = Modifier.size(SORT_BUTTON_WIDTH.dp, TOOLBAR_HEIGHT.dp),
+                    style = OreButtonStyle.InlineTonal,
+                    selected = sortOpen,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                    OreIcon(sortIcon(sort), Modifier.size(8.dp), shadowColor = Color.Transparent)
+                    Box(
+                        Modifier.width(1.dp)
+                            .height(8.dp)
+                            .background(colors[OreColors.mutedText].copy(alpha = 0.35f))
+                    )
+                    OreIcon(
+                        if (reverse) BdIcons.SortDesc else BdIcons.SortAsc,
+                        Modifier.size(8.dp),
+                        color = colors[OreColors.indicator],
+                        shadowColor = Color.Transparent,
+                    )
+                }
             }
             OrePopover(
                 expanded = sortOpen,
@@ -206,22 +220,6 @@ internal fun StorageToolbar(
             ) {
                 SortOptionsPopover(controller, act, text)
             }
-        }
-    }
-
-    if (stacked) {
-        Column(Modifier.width(width.dp), verticalArrangement = Arrangement.spacedBy(TOOLBAR_GAP.dp)) {
-            searchField(Modifier.fillMaxWidth())
-            sortButton()
-        }
-    } else {
-        Row(
-            Modifier.width(width.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(TOOLBAR_GAP.dp),
-        ) {
-            searchField(Modifier.weight(1f))
-            sortButton()
         }
     }
 }

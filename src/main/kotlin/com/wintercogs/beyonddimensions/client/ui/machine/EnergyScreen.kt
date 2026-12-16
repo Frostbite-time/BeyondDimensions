@@ -3,9 +3,16 @@ package com.wintercogs.beyonddimensions.client.ui.machine
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.client.ui.base.BdInventoryScreen
 import com.wintercogs.beyonddimensions.client.ui.base.tr
@@ -21,8 +28,11 @@ import dev.compixel.ui.ore.display.OreIcon
 import dev.compixel.ui.ore.display.OreProgressBar
 import dev.compixel.ui.ore.display.OreText
 import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.layout.OreSurface
+import dev.compixel.ui.ore.layout.OreSurfaceStyle
 import dev.compixel.ui.ore.overlay.OreTooltip
 import dev.compixel.ui.ore.overlay.OreTooltipMode
+import dev.compixel.ui.ore.selection.OreSegmentedButton
 import dev.compixel.ui.ore.theme.OreColors
 import dev.compixel.ui.ore.theme.OreTheme
 import net.minecraft.network.chat.Component
@@ -84,7 +94,6 @@ class EnergyScreen(menu: NetEnergyMenu, inventory: Inventory, title: Component) 
 private class EnergyText(val title: String) {
     val settings = tr("ui.beyonddimensions.machine.settings")
     val inventory = tr("ui.beyonddimensions.inventory")
-    val network = tr("ui.beyonddimensions.energy.network")
     val unlimited = tr("ui.beyonddimensions.energy.unlimited")
 }
 
@@ -123,71 +132,217 @@ private class Charts(history: EnergyHistory.Bars) {
 @Composable
 private fun EnergyReadout(stored: Long, capacity: Long, rate: Double, charts: Charts, text: EnergyText) {
     val colors = OreTheme.colors
+    var chartTab by remember { mutableIntStateOf(0) }
     val limited = capacity != Long.MAX_VALUE
     val capacityLabel =
         tr("ui.beyonddimensions.energy.capacity", if (limited) formatReadout(capacity) else text.unlimited)
     val usedFraction = if (limited && capacity > 0) (stored.toDouble() / capacity).toFloat().coerceIn(0f, 1f) else null
-    val usedLabel = usedFraction?.let { tr("ui.beyonddimensions.energy.used", String.format(Locale.ROOT, "%.0f%%", it * 100f)) }
+    val usedPercent = usedFraction?.let { String.format(Locale.ROOT, "%.0f%%", it * 100f) }
+    val rateColor =
+        when {
+            rate > 0 -> colors[OreColors.success]
+            rate < 0 -> colors[OreColors.danger]
+            else -> colors[OreColors.text]
+        }
+    val rateAccent =
+        when {
+            rate > 0 -> colors[OreColors.success]
+            rate < 0 -> colors[OreColors.danger]
+            else -> colors[OreColors.border]
+        }
+    val storedTitle = tr("ui.beyonddimensions.energy.stored")
+    val rateTitle = tr("ui.beyonddimensions.energy.rate")
+    val tabOptions = listOf(tr("ui.beyonddimensions.energy.tab.trend"), tr("ui.beyonddimensions.energy.tab.flow"))
+    val shortRange =
+        if (charts.trend.isEmpty()) ""
+        else "${formatReadout(charts.trend.min())} - ${formatReadout(charts.trend.max())}"
+    val peakIn = charts.flow.maxOrNull()?.coerceAtLeast(0f) ?: 0f
+    val peakOut = -(charts.flow.minOrNull()?.coerceAtMost(0f) ?: 0f)
 
-    BdSectionLabel(text.network)
-    Spacer(Modifier.height(3.dp))
-    Row(verticalAlignment = Alignment.Bottom) {
-        OreTooltip(formatExact(stored) + " FE", mode = OreTooltipMode.Immediate) {
-            Row {
+    // 顶部并排双 KPI 卡片：左卡总存量 + 容量，右卡实时净速率 + 峰值
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        OreSurface(Modifier.weight(1f).fillMaxHeight(), style = OreSurfaceStyle.Recessed) {
+            Column(
+                Modifier.fillMaxSize()
+                    .drawBehind {
+                        drawRect(colors[OreColors.indicator], Offset.Zero, Size(2.dp.toPx(), size.height))
+                    }
+                    .padding(start = 7.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    OreText(
+                        storedTitle,
+                        Modifier.weight(1f),
+                        color = colors[OreColors.mutedText],
+                        style = OreTheme.typography.caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (usedPercent != null) {
+                        OreText(
+                            usedPercent,
+                            color = colors[OreColors.indicator],
+                            style = OreTheme.typography.caption,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                OreTooltip(formatExact(stored) + " FE", mode = OreTooltipMode.Immediate) {
+                    Row {
+                        OreText(
+                            formatReadout(stored),
+                            Modifier.alignByBaseline(),
+                            color = colors[OreColors.text],
+                            style = OreTheme.typography.headline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        OreText(
+                            "FE",
+                            Modifier.alignByBaseline(),
+                            color = colors[OreColors.mutedText],
+                            style = OreTheme.typography.caption,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (usedFraction != null) {
+                    OreProgressBar(progress = usedFraction, modifier = Modifier.height(3.dp), tone = OreTone.Primary)
+                }
                 OreText(
-                    formatReadout(stored),
-                    Modifier.alignByBaseline(),
-                    color = colors[OreColors.text],
-                    style = OreTheme.typography.headline,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.width(2.dp))
-                OreText(
-                    "FE",
-                    Modifier.alignByBaseline(),
+                    capacityLabel,
                     color = colors[OreColors.mutedText],
                     style = OreTheme.typography.caption,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.weight(1f))
-        val rateColor =
-            when {
-                rate > 0 -> colors[OreColors.success]
-                rate < 0 -> colors[OreColors.danger]
-                else -> colors[OreColors.mutedText]
-            }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (rate != 0.0) {
-                OreIcon(
-                    if (rate > 0) OreGlyph.ArrowUp else OreGlyph.ArrowDown,
-                    Modifier.size(8.dp),
-                    color = rateColor,
-                    shadowColor = Color.Transparent,
+        OreSurface(Modifier.weight(1f).fillMaxHeight(), style = OreSurfaceStyle.Recessed) {
+            Column(
+                Modifier.fillMaxSize()
+                    .drawBehind {
+                        drawRect(rateAccent, Offset.Zero, Size(2.dp.toPx(), size.height))
+                    }
+                    .padding(start = 7.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                OreText(
+                    rateTitle,
+                    color = colors[OreColors.mutedText],
+                    style = OreTheme.typography.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (rate != 0.0) {
+                        OreIcon(
+                            if (rate > 0) OreGlyph.ArrowUp else OreGlyph.ArrowDown,
+                            Modifier.size(8.dp),
+                            color = rateColor,
+                            shadowColor = Color.Transparent,
+                        )
+                    }
+                    Row {
+                        OreText(
+                            formatRate(rate),
+                            Modifier.alignByBaseline(),
+                            color = rateColor,
+                            style = OreTheme.typography.headline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        OreText(
+                            "FE/t",
+                            Modifier.alignByBaseline(),
+                            color = colors[OreColors.mutedText],
+                            style = OreTheme.typography.caption,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (usedFraction != null) {
+                    Spacer(Modifier.weight(1f))
+                }
+                OreText(
+                    charts.peak,
+                    color = colors[OreColors.mutedText],
+                    style = OreTheme.typography.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            OreText(formatRate(rate) + " FE/t", color = rateColor, style = OreTheme.typography.mono, maxLines = 1)
         }
     }
-    Spacer(Modifier.height(2.dp))
-    Row(Modifier.fillMaxWidth()) {
-        OreText(capacityLabel, color = colors[OreColors.mutedText], style = OreTheme.typography.caption, maxLines = 1)
+    Spacer(Modifier.height(5.dp))
+    // 单张高挑示波器：左侧切换「储量 / 充放」，右侧展示区间或最大充/放电速率
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        OreSegmentedButton(
+            options = tabOptions,
+            selectedIndex = chartTab,
+            onSelectionChange = { chartTab = it },
+            modifier = Modifier.width(74.dp),
+        )
         Spacer(Modifier.weight(1f))
-        if (usedLabel != null) {
-            OreText(usedLabel, color = colors[OreColors.mutedText], style = OreTheme.typography.caption, maxLines = 1)
+        if (chartTab == 0) {
+            OreText(
+                shortRange,
+                color = colors[OreColors.mutedText],
+                style = OreTheme.typography.caption,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    OreIcon(
+                        OreGlyph.ArrowUp,
+                        Modifier.size(6.dp),
+                        color = colors[OreColors.success],
+                        shadowColor = Color.Transparent,
+                    )
+                    OreText(
+                        formatRate(peakIn.toDouble()),
+                        color = colors[OreColors.mutedText],
+                        style = OreTheme.typography.caption,
+                        maxLines = 1,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    OreIcon(
+                        OreGlyph.ArrowDown,
+                        Modifier.size(6.dp),
+                        color = colors[OreColors.danger],
+                        shadowColor = Color.Transparent,
+                    )
+                    OreText(
+                        formatRate(peakOut.toDouble()),
+                        color = colors[OreColors.mutedText],
+                        style = OreTheme.typography.caption,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
-    }
-    if (usedFraction != null) {
-        Spacer(Modifier.height(3.dp))
-        OreProgressBar(progress = usedFraction, tone = OreTone.Primary)
-    }
-    Spacer(Modifier.height(4.dp))
-    OreTooltip(charts.range, Modifier.fillMaxWidth(), enabled = charts.trend.isNotEmpty(), mode = OreTooltipMode.Immediate) {
-        BdEnergyTrendChart(charts.trend, FLOW_BARS, Modifier.fillMaxWidth().height(21.dp))
     }
     Spacer(Modifier.height(3.dp))
-    OreTooltip(charts.peak, Modifier.fillMaxWidth(), mode = OreTooltipMode.Immediate) {
-        BdEnergyFlowChart(charts.flow, FLOW_BARS, Modifier.fillMaxWidth().height(33.dp))
+    if (chartTab == 0) {
+        OreTooltip(charts.range, Modifier.fillMaxWidth(), enabled = charts.trend.isNotEmpty(), mode = OreTooltipMode.Immediate) {
+            BdEnergyTrendChart(charts.trend, FLOW_BARS, Modifier.fillMaxWidth().height(44.dp))
+        }
+    } else {
+        OreTooltip(charts.peak, Modifier.fillMaxWidth(), mode = OreTooltipMode.Immediate) {
+            BdEnergyFlowChart(charts.flow, FLOW_BARS, Modifier.fillMaxWidth().height(44.dp))
+        }
     }
 }

@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import com.wintercogs.beyonddimensions.client.ui.base.BdPopoverGuard
 import com.wintercogs.beyonddimensions.client.ui.component.BdScrollColumn
 import com.wintercogs.beyonddimensions.client.ui.component.BdSlot
 import com.wintercogs.beyonddimensions.client.ui.component.LocalBdPageVisibility
@@ -65,8 +64,6 @@ internal fun StorageSlotBay(
 ) {
     val firstRowState = gameState { controller.firstRow }
     val slotMenu by gameState { controller.slotMenuState() }
-
-    BdPopoverGuard(slotMenu != null)
 
     val gridHeight by
         animateIntAsState(
