@@ -157,9 +157,10 @@ public final class BDMenuCommands
             IStackKey<?> key = m.commands().resolve(click.key());
             if (key == null || click.slot() < 0 || click.slot() >= m.slots.size()
                     || !SlotClick.isValidInput(click.button(), click.modifiers())
-                    || click.amount() < 0 || click.amount() > key.getVanillaMaxStackSize())
+                    || click.amount() < 0)
                 return false;
-            m.customClickHandler(click.slot(), new KeyAmount(key, click.amount()), click.button(), click.modifiers());
+            long amount = Math.min(click.amount(), Math.max(0L, key.getVanillaMaxStackSize()));
+            m.customClickHandler(click.slot(), new KeyAmount(key, amount), click.button(), click.modifiers());
             m.broadcastChanges();
             return true;
         });
@@ -173,10 +174,12 @@ public final class BDMenuCommands
                 in -> new Take(in.readInt(), keyCodec.read(in), in.readLong()));
         TAKE = MenuAction.of("bd_take", takeCodec, BDMenuResources.MAX_ACTION_BYTES, (m, player, take) -> {
             IStackKey<?> key = m.commands().resolve(take.key());
-            if (key == null || take.slot() < 0 || take.slot() >= m.slots.size()
-                    || take.amount() < 1 || take.amount() > key.getVanillaMaxStackSize())
+            if (key == null || take.slot() < 0 || take.slot() >= m.slots.size() || take.amount() < 1)
                 return false;
-            m.customClickHandler(take.slot(), new KeyAmount(key, take.amount()), 0, 0, take.amount());
+            long amount = Math.min(take.amount(), key.getVanillaMaxStackSize());
+            if (amount < 1)
+                return false;
+            m.customClickHandler(take.slot(), new KeyAmount(key, amount), 0, 0, amount);
             m.broadcastChanges();
             return true;
         });

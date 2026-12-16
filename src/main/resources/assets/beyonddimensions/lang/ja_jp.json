@@ -262,7 +262,6 @@
   "ui.beyonddimensions.storage.category.syntax.hint": "クリックで検索式に追加し、どれか一つに当てはまればよくなります。Shift を押しながらだと、あわせて当てはまる必要があります",
   "ui.beyonddimensions.storage.slot_menu.take_one": "1個取り出す",
   "ui.beyonddimensions.storage.slot_menu.take": "取り出す",
-  "ui.beyonddimensions.storage.slot_menu.take.unit": "個",
   "ui.beyonddimensions.storage.slot_menu.add_to": "分類に追加",
   "ui.beyonddimensions.storage.storage": "ストレージ",
   "ui.beyonddimensions.storage.crafting": "クラフト",

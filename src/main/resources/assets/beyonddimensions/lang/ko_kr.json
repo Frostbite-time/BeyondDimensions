@@ -262,7 +262,6 @@
   "ui.beyonddimensions.storage.category.syntax.hint": "클릭하면 검색식에 추가되어 하나만 일치해도 됩니다. Shift를 누른 채 클릭하면 함께 일치해야 합니다",
   "ui.beyonddimensions.storage.slot_menu.take_one": "1개 꺼내기",
   "ui.beyonddimensions.storage.slot_menu.take": "꺼내기",
-  "ui.beyonddimensions.storage.slot_menu.take.unit": "개",
   "ui.beyonddimensions.storage.slot_menu.add_to": "분류에 추가",
   "ui.beyonddimensions.storage.storage": "저장소",
   "ui.beyonddimensions.storage.crafting": "제작",

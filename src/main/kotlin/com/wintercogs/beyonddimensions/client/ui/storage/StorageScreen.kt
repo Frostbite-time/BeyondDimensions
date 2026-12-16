@@ -126,7 +126,6 @@ class StorageText private constructor() {
     val syntaxHint = tr("ui.beyonddimensions.storage.category.syntax.hint")
     val takeOne = tr("ui.beyonddimensions.storage.slot_menu.take_one")
     val take = tr("ui.beyonddimensions.storage.slot_menu.take")
-    val takeUnit = tr("ui.beyonddimensions.storage.slot_menu.take.unit")
     val addTo = tr("ui.beyonddimensions.storage.slot_menu.add_to")
     val storage = tr("ui.beyonddimensions.storage.storage")
     val workbench = tr("ui.beyonddimensions.storage.workbench")

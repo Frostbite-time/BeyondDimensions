@@ -23,7 +23,6 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.wintercogs.beyonddimensions.client.ui.component.BdScrollColumn
 import com.wintercogs.beyonddimensions.client.ui.component.BdSlot
@@ -168,7 +167,7 @@ private fun SlotMenuPopup(
     text: StorageText,
 ) {
     val colors = OreTheme.colors
-    var amount by remember { mutableIntStateOf((menu.takeable + 1) / 2) }
+    var amount by remember { mutableIntStateOf(menu.takeable / 2 + (menu.takeable and 1)) }
     val dismiss = { act { closeSlotMenu() } }
     val pitchPx = with(LocalDensity.current) { SLOT_PITCH.dp.roundToPx() }.coerceAtLeast(1)
     val col = (point.x / pitchPx).coerceIn(0, (gridColumns - 1).coerceAtLeast(0))
@@ -179,24 +178,15 @@ private fun SlotMenuPopup(
         OrePopover(
             expanded = true,
             onDismissRequest = dismiss,
-            modifier = Modifier.widthIn(min = 112.dp),
             caret = true,
             maxWidth = 176.dp,
             maxHeight = 220.dp,
             contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp),
         ) {
             Column(
-                Modifier.width(IntrinsicSize.Max),
+                Modifier.fillMaxWidth().widthIn(min = 72.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                OreText(
-                    menu.name,
-                    Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
-                    style = OreTheme.typography.caption,
-                    color = colors[OreColors.mutedText],
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 if (menu.takeable > 0) {
                     OreListItem(
                         headline = text.takeOne,
@@ -218,7 +208,7 @@ private fun SlotMenuPopup(
                         color = colors[OreColors.mutedText],
                         maxLines = 1,
                     )
-                    BdScrollColumn(Modifier.heightIn(max = (16 * MENU_CATEGORY_ROWS).dp)) {
+                    BdScrollColumn(Modifier.fillMaxWidth().heightIn(max = (16 * MENU_CATEGORY_ROWS).dp)) {
                         for ((index, name) in menu.categories.withIndex()) {
                             OreListItem(
                                 headline = name,
@@ -250,11 +240,11 @@ private fun TakeAmountRow(
         OreIntField(
             value = amount,
             onValueChange = onAmountChange,
-            modifier = Modifier.width(64.dp),
+            modifier = Modifier.weight(1f).widthIn(min = 64.dp),
             range = 1..max,
         )
         OreButton(
-            text = if (text.takeUnit.isNotEmpty()) "${text.take}${text.takeUnit}" else text.take,
+            text = text.take,
             onClick = {
                 focus.clearFocus()
                 onTake()

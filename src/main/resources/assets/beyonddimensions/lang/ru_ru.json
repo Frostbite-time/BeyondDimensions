@@ -262,7 +262,6 @@
   "ui.beyonddimensions.storage.category.syntax.hint": "Щелчок добавляет как вариант; с зажатым Shift — как обязательное условие",
   "ui.beyonddimensions.storage.slot_menu.take_one": "Взять один",
   "ui.beyonddimensions.storage.slot_menu.take": "Взять",
-  "ui.beyonddimensions.storage.slot_menu.take.unit": "шт.",
   "ui.beyonddimensions.storage.slot_menu.add_to": "Добавить в категорию",
   "ui.beyonddimensions.storage.storage": "Хранилище",
   "ui.beyonddimensions.storage.crafting": "Создание",

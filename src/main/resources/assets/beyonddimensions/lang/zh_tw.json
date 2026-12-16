@@ -262,7 +262,6 @@
   "ui.beyonddimensions.storage.category.syntax.hint": "點擊加入搜尋式，符合其一即可；按住 Shift 時須同時符合",
   "ui.beyonddimensions.storage.slot_menu.take_one": "取出一個",
   "ui.beyonddimensions.storage.slot_menu.take": "取出",
-  "ui.beyonddimensions.storage.slot_menu.take.unit": "個",
   "ui.beyonddimensions.storage.slot_menu.add_to": "加入分類",
   "ui.beyonddimensions.storage.storage": "儲存",
   "ui.beyonddimensions.storage.crafting": "合成",

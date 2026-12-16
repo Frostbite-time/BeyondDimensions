@@ -379,7 +379,7 @@ public final class BuiltinSlotInteractions
     {
         ItemStackKey key = (ItemStackKey) c.clicked().key();
         int stack = BDMath.clampLongToInt(Math.min(c.clicked().amount(), key.getVanillaMaxStackSize()));
-        int amount = c.requested() > 0 ? (int) Math.min(c.requested(), stack) : c.isLeft() ? stack : (stack + 1) / 2;
+        int amount = c.requested() > 0 ? (int) Math.min(c.requested(), stack) : c.isLeft() ? stack : stack / 2 + (stack & 1);
         KeyAmount taken = c.extract(key, amount, false);
         if (!taken.isEmpty() && taken.toStack() instanceof ItemStack item)
             c.setCarried(item);

@@ -46,7 +46,7 @@ data class CategoryEditor(
 /**
  * 存储格子的右键菜单。[serial] 每次打开都不同；[takeable] 是最多能取出的数量，不是物品时为 0
  */
-data class SlotMenu(val serial: Int, val name: String, val takeable: Int, val categories: List<String>)
+data class SlotMenu(val serial: Int, val takeable: Int, val categories: List<String>)
 
 /** 分类停止改动多久后写进文件 */
 private const val SAVE_DELAY_MILLIS = 1000L
@@ -468,8 +468,9 @@ class StorageController(
     fun openSlotMenu(slotId: Int): Boolean {
         if (!ClientConfigRuntime.storageRightClickMenu) return false
         val resource = (menu.slots.getOrNull(slotId) as? DisorderedStackTypedSlot)?.stack ?: return false
-        if (resource.key().isEmpty) return false
-        menuTarget = MenuTarget(slotId, resource.key(), resource.amount())
+        val key = resource.key()
+        if (key.isEmpty || (key !is ItemStackKey && categories.isEmpty())) return false
+        menuTarget = MenuTarget(slotId, key, resource.amount())
         menuSerial++
         return true
     }
@@ -479,8 +480,9 @@ class StorageController(
         val key = target.key
         // 数量以打开菜单时为准，服务器按实际库存取出
         val takeable =
-            if (key is ItemStackKey) minOf(target.amount, key.copyStack().maxStackSize.toLong()).toInt() else 0
-        return SlotMenu(menuSerial, nameOf(key), takeable, categories.map { it.name })
+            if (key is ItemStackKey) minOf(target.amount, key.vanillaMaxStackSize, Int.MAX_VALUE.toLong()).toInt() else 0
+        if (takeable <= 0 && categories.isEmpty()) return null
+        return SlotMenu(menuSerial, takeable, categories.map { it.name })
     }
 
     /** 编辑区：编辑的分类与当前打开的分类无关。符合的种数在分类或存储种数变化时重算，否则每秒最多一次 */

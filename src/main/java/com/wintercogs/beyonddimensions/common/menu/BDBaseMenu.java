@@ -226,13 +226,16 @@ public abstract class BDBaseMenu extends AbstractContainerMenu implements dev.co
      */
     public void customClickHandler(int slotIndex, KeyAmount clickedStack, int button, int modifiers, long requested)
     {
-        // 数据包里的内容只是请求：先校验，再用它取下标或改动服务端的物品。
+        // 数据包里的内容只是请求：先校验，再用它取下标或改动服务端的物品；数量超出服务端堆叠上限时按上限钳制
         if (!canUseSlotActions() || slotIndex < 0 || slotIndex >= slots.size()
                 || !SlotClick.isValidInput(button, modifiers)
-                || clickedStack == null || clickedStack.amount() < 0
-                || clickedStack.amount() > clickedStack.key().getVanillaMaxStackSize()
-                || requested > clickedStack.key().getVanillaMaxStackSize()) return;
-        SlotInteractions.dispatch(SlotClick.of(this, player, slots.get(slotIndex), clickedStack, button, modifiers, requested));
+                || clickedStack == null || clickedStack.amount() < 0) return;
+        long maxStack = Math.max(0L, clickedStack.key().getVanillaMaxStackSize());
+        KeyAmount clamped = clickedStack.amount() > maxStack
+                ? new KeyAmount(clickedStack.key(), maxStack)
+                : clickedStack;
+        long clampedRequested = requested > maxStack ? maxStack : requested;
+        SlotInteractions.dispatch(SlotClick.of(this, player, slots.get(slotIndex), clamped, button, modifiers, clampedRequested));
     }
 
     // 仅标记，需要时重写
