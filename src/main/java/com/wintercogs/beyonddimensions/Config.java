@@ -1,7 +1,10 @@
 package com.wintercogs.beyonddimensions;
 
-import com.electronwill.nightconfig.core.file.CommentedFileConfig;
-import com.electronwill.nightconfig.core.io.WritingMode;
+import com.electronwill.nightconfig.core.CommentedConfig;
+import com.electronwill.nightconfig.core.io.ParsingMode;
+import com.electronwill.nightconfig.toml.TomlFormat;
+import com.electronwill.nightconfig.toml.TomlParser;
+import com.electronwill.nightconfig.toml.TomlWriter;
 import com.wintercogs.beyonddimensions.common.menu.widget.StorageSort;
 import com.wintercogs.beyonddimensions.config.ClientConfigRuntime;
 import com.wintercogs.beyonddimensions.config.ServerConfigRuntime;
@@ -16,6 +19,8 @@ import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.loading.FMLLoader;
 import net.minecraftforge.fml.loading.FMLPaths;
 
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -40,18 +45,18 @@ public class Config
 
     private Config(ModLoadingContext container, IEventBus modEventBus)
     {
-        // Forge 1.20.1 没有 ModConfig.Type.STARTUP，复用 COMMON 通道并指定与 1.21.1 相同的 beyonddimensions-startup.toml 文件名；
-        // 且 COMMON 配置在 RegisterEvent 之后才落盘，这里提前生成默认文件，确保联动冲突在注册期崩溃时 config 下也已有可编辑配置
-        ensureStartUpConfigFileExists();
-        container.registerConfig(ModConfig.Type.COMMON, startUpConfig.spec, IntegrationSwitches.CONFIG_FILE_NAME);
+        // Forge 1.20.1 没有 ModConfig.Type.STARTUP，启动开关由 beyonddimensions-startup.toml 独立托管；
+        // 不占用 ModConfig.Type.COMMON，以便 CommonConfig 原生注册且在注册期发生冲突崩溃前即完成落盘与补键
+        syncStartUpConfigFile();
         container.registerConfig(ModConfig.Type.CLIENT, clientConfig.spec);
+        container.registerConfig(ModConfig.Type.COMMON, commonConfig.spec);
         container.registerConfig(ModConfig.Type.SERVER, serverConfig.spec);
         // 服务端配置同步到客户端时触发的是 Reloading
         modEventBus.addListener((ModConfigEvent.Loading evt) -> onLoaded(evt.getConfig()));
         modEventBus.addListener((ModConfigEvent.Reloading evt) -> onLoaded(evt.getConfig()));
     }
 
-    private void ensureStartUpConfigFileExists()
+    private void syncStartUpConfigFile()
     {
         try
         {
@@ -61,28 +66,49 @@ public class Config
                 return;
             }
             Path configPath = FMLPaths.CONFIGDIR.get().resolve(IntegrationSwitches.CONFIG_FILE_NAME);
-            if (Files.exists(configPath))
+            boolean existed = Files.isRegularFile(configPath);
+            CommentedConfig configData = TomlFormat.instance().createConfig(LinkedHashMap::new);
+            boolean parseFailed = false;
+            if (existed)
             {
-                return;
+                String raw = Files.readString(configPath, StandardCharsets.UTF_8);
+                if (!raw.isEmpty() && raw.charAt(0) == '\uFEFF')
+                {
+                    raw = raw.substring(1);
+                }
+                try
+                {
+                    new TomlParser().parse(new StringReader(raw), configData, ParsingMode.REPLACE);
+                }
+                catch (Throwable parseError)
+                {
+                    parseFailed = true;
+                    configData = TomlFormat.instance().createConfig(LinkedHashMap::new);
+                    BeyondDimensions.LOGGER.warn(
+                            "Failed to parse {}, keeping existing file untouched and falling back to defaults in memory",
+                            configPath, parseError);
+                }
             }
-            Path parent = configPath.getParent();
-            if (parent != null)
+
+            boolean needsWrite = !existed || (!parseFailed && !startUpConfig.spec.isCorrect(configData));
+            if (needsWrite || parseFailed)
             {
-                Files.createDirectories(parent);
+                startUpConfig.spec.correct(configData);
             }
-            try (CommentedFileConfig fileConfig = CommentedFileConfig.builder(configPath)
-                    .sync()
-                    .preserveInsertionOrder()
-                    .writingMode(WritingMode.REPLACE)
-                    .build())
+            if (needsWrite)
             {
-                startUpConfig.spec.correct(fileConfig);
-                fileConfig.save();
+                Path parent = configPath.getParent();
+                if (parent != null)
+                {
+                    Files.createDirectories(parent);
+                }
+                Files.writeString(configPath, new TomlWriter().writeToString(configData), StandardCharsets.UTF_8);
             }
+            startUpConfig.spec.setConfig(configData);
         }
         catch (Throwable t)
         {
-            BeyondDimensions.LOGGER.warn("Failed to pre-create {}", IntegrationSwitches.CONFIG_FILE_NAME, t);
+            BeyondDimensions.LOGGER.warn("Failed to sync {}", IntegrationSwitches.CONFIG_FILE_NAME, t);
         }
     }
 
