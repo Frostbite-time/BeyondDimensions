@@ -121,6 +121,7 @@ class BdSlotAdapter<M : BDBaseMenu>(private val menu: M) : VanillaMenuSlotAdapte
                     heldModifiers(type == ClickType.QUICK_MOVE, first != null),
                 )
             }
+
             ClickType.THROW -> dropResource(slotId, slot, button)
             // 虚拟资源不参与原版的拖动、交换与收集
             else -> {}

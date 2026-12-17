@@ -3,11 +3,7 @@ package com.wintercogs.beyonddimensions.client.ui.machine
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -17,7 +13,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.client.ui.base.BdInventoryScreen
 import com.wintercogs.beyonddimensions.client.ui.base.tr
-import com.wintercogs.beyonddimensions.client.ui.component.*
+import com.wintercogs.beyonddimensions.client.ui.component.BdInventorySection
+import com.wintercogs.beyonddimensions.client.ui.component.BdMachineWindow
+import com.wintercogs.beyonddimensions.client.ui.component.BdSettingRow
+import com.wintercogs.beyonddimensions.client.ui.component.playerSlotIds
 import com.wintercogs.beyonddimensions.common.init.BDItems
 import com.wintercogs.beyonddimensions.common.item.XpExchangeSettings
 import com.wintercogs.beyonddimensions.common.menu.XpExchangeMenu

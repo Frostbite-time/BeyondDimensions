@@ -1,10 +1,5 @@
 package com.wintercogs.beyonddimensions.client.ui.storage.section
 
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageUiScale
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,8 +9,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
-import com.wintercogs.beyonddimensions.client.ui.component.BdSettingsHeading
 import com.wintercogs.beyonddimensions.client.ui.component.BdSettingRow
+import com.wintercogs.beyonddimensions.client.ui.component.BdSettingsHeading
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageUiScale
 import dev.compixel.host.gameState
 import dev.compixel.ui.ore.input.OreIntField
 import dev.compixel.ui.ore.selection.OreSelect

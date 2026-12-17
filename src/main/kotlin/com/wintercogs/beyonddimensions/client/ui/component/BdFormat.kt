@@ -1,6 +1,6 @@
 package com.wintercogs.beyonddimensions.client.ui.component
 
-import java.util.Locale
+import java.util.*
 import kotlin.math.abs
 import kotlin.math.roundToLong
 

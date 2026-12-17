@@ -118,7 +118,7 @@ private fun FurnaceBody(
 private fun FlagColumn(label: String, flags: List<Int>, last: Int, slots: ComposeMenuSlots<NetFurnaceMenu>) {
     val lanesHeight =
         LABEL_HEIGHT + 3 + SLOT_PITCH + CONDUIT_GAP + FURNACE_GLYPH_HEIGHT + CONDUIT_GAP + SLOT_PITCH +
-            FURNACE_GLYPH_HEIGHT + 6 + LABEL_HEIGHT + 3 + (3 * SLOT_PITCH + 3 + SLOT_PITCH)
+                FURNACE_GLYPH_HEIGHT + 6 + LABEL_HEIGHT + 3 + (3 * SLOT_PITCH + 3 + SLOT_PITCH)
     val gap = (lanesHeight - (LABEL_HEIGHT + 3 + 8 * SLOT_PITCH + SLOT_PITCH)).coerceAtLeast(3)
     Column {
         Box(Modifier.width(SLOT_PITCH.dp).height(LABEL_HEIGHT.dp), contentAlignment = Alignment.Center) {

@@ -1,7 +1,5 @@
 package com.wintercogs.beyonddimensions.client.ui.storage.extension
 
-import com.wintercogs.beyonddimensions.client.ui.storage.SIDE_PANEL_CHROME_WIDTH
-
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -12,6 +10,7 @@ import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanel
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanelContext
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanelScope
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanels
+import com.wintercogs.beyonddimensions.client.ui.storage.SIDE_PANEL_CHROME_WIDTH
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.host.GameThread

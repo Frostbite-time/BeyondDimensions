@@ -10,7 +10,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
@@ -18,11 +17,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalFocusManager
@@ -85,6 +80,7 @@ class StorageText private constructor() {
             }
         }
     }
+
     val search = tr("ui.beyonddimensions.storage.search")
     val searchTitle = tr("ui.beyonddimensions.storage.search.title")
     val searchHelp = tr("ui.beyonddimensions.storage.search.help")
@@ -236,6 +232,7 @@ class StorageScreen(private val storageMenu: DimensionsNetMenu, inventory: Inven
         return when (key.type) {
             InputConstants.Type.KEYSYM ->
                 key != InputConstants.UNKNOWN && InputConstants.isKeyDown(client.window.window, key.value)
+
             InputConstants.Type.SCANCODE -> dropKeyDown
             InputConstants.Type.MOUSE -> false
         }
@@ -263,10 +260,10 @@ class StorageScreen(private val storageMenu: DimensionsNetMenu, inventory: Inven
         }
         if (
             !hasTextInputFocus &&
-                inventory.interactionsEnabled &&
-                keyCode != GLFW.GLFW_KEY_ESCAPE &&
-                !client.options.keyInventory.isActiveAndMatches(key) &&
-                dropBinding.isActiveAndMatches(key)
+            inventory.interactionsEnabled &&
+            keyCode != GLFW.GLFW_KEY_ESCAPE &&
+            !client.options.keyInventory.isActiveAndMatches(key) &&
+            dropBinding.isActiveAndMatches(key)
         ) {
             val target = pointerSlot(client)
             if (target is DisorderedStackTypedSlot && !target.isFake) {
@@ -341,7 +338,7 @@ private fun availableGridSize(
     // shifts left by half its rail to keep the grid centered; this keeps the left screen margin at the column limit.
     val fitColumns =
         (screenWidth - SCREEN_MARGIN * 2 - CHROME_WIDTH - RAIL_CHROME_WIDTH - contentWidth(0) - sidePanelWidth) /
-            SLOT_PITCH
+                SLOT_PITCH
     val columns = fitColumns.coerceAtMost(preferredColumns).coerceAtLeast(9)
     val fitRows = (screenHeight - SCREEN_MARGIN * 2 - CHROME_HEIGHT - bottomHeight(contentWidth(columns))) / SLOT_PITCH
     return columns to fitRows
@@ -431,11 +428,11 @@ private fun StorageView(
         val lastPanel = remember { arrayOfNulls<ActiveSidePanel>(1) }
         activePanel?.let { lastPanel[0] = it }
         val panelWidth by
-            animateIntAsState(
-                activePanel?.totalWidth ?: 0,
-                tween(SIDE_PANEL_MILLIS, easing = FastOutSlowInEasing),
-                label = "side panel",
-            )
+        animateIntAsState(
+            activePanel?.totalWidth ?: 0,
+            tween(SIDE_PANEL_MILLIS, easing = FastOutSlowInEasing),
+            label = "side panel",
+        )
         val mainAlpha by animateFloatAsState(if (page.main) 1f else 0f, tween(140), label = "side panel fade")
 
         BdTabbedWindow(
@@ -457,7 +454,7 @@ private fun StorageView(
                         onEnter = {
                             if (
                                 page.main &&
-                                    (requestedFocusDirection == FocusDirection.Next ||
+                                (requestedFocusDirection == FocusDirection.Next ||
                                         requestedFocusDirection == FocusDirection.Previous)
                             ) {
                                 searchFocus.requestFocus()

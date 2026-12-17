@@ -2,17 +2,12 @@
 
 package com.wintercogs.beyonddimensions.client.ui.storage.section
 
-import com.wintercogs.beyonddimensions.client.ui.storage.CategoryEditor
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -23,6 +18,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.client.ui.component.BdSectionLabel
 import com.wintercogs.beyonddimensions.client.ui.component.SLOT_PITCH
+import com.wintercogs.beyonddimensions.client.ui.storage.CategoryEditor
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.forge.item.MinecraftItemIcon
 import dev.compixel.ui.ore.button.OreButton

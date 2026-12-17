@@ -1,10 +1,5 @@
 package com.wintercogs.beyonddimensions.client.ui.storage.extension
 
-import com.wintercogs.beyonddimensions.client.ui.storage.CategoryEditor
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageScreen
-import com.wintercogs.beyonddimensions.client.ui.storage.section.CategoryEditorPanel
-
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,6 +8,10 @@ import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanel
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanelContext
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanelScope
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageSidePanels
+import com.wintercogs.beyonddimensions.client.ui.storage.CategoryEditor
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageScreen
+import com.wintercogs.beyonddimensions.client.ui.storage.section.CategoryEditorPanel
 import dev.compixel.host.gameState
 
 /** BD 内置的分类编辑侧边面板，在 [com.wintercogs.beyonddimensions.client.init.BDSidePanels] 注册 */

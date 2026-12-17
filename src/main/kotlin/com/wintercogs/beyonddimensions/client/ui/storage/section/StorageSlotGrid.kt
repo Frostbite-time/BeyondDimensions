@@ -2,18 +2,12 @@
 
 package com.wintercogs.beyonddimensions.client.ui.storage.section
 
-import com.wintercogs.beyonddimensions.client.ui.storage.SlotMenu
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
-
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -23,11 +17,18 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import com.wintercogs.beyonddimensions.client.ui.component.BdScrollColumn
 import com.wintercogs.beyonddimensions.client.ui.component.BdSlot
 import com.wintercogs.beyonddimensions.client.ui.component.LocalBdPageVisibility
 import com.wintercogs.beyonddimensions.client.ui.component.SLOT_PITCH
+import com.wintercogs.beyonddimensions.client.ui.storage.SlotMenu
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.host.gameState
@@ -65,11 +66,11 @@ internal fun StorageSlotBay(
     val slotMenu by gameState { controller.slotMenuState() }
 
     val gridHeight by
-        animateIntAsState(
-            gridRows * SLOT_PITCH,
-            tween(WORKBENCH_MILLIS, easing = FastOutSlowInEasing),
-            label = "storage rows",
-        )
+    animateIntAsState(
+        gridRows * SLOT_PITCH,
+        tween(WORKBENCH_MILLIS, easing = FastOutSlowInEasing),
+        label = "storage rows",
+    )
     var pressAt by remember { mutableStateOf(IntOffset.Zero) }
 
     val gridActive = LocalBdPageVisibility.current.current

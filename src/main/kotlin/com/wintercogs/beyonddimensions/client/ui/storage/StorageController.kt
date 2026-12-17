@@ -480,7 +480,11 @@ class StorageController(
         val key = target.key
         // 数量以打开菜单时为准，服务器按实际库存取出
         val takeable =
-            if (key is ItemStackKey) minOf(target.amount, key.vanillaMaxStackSize, Int.MAX_VALUE.toLong()).toInt() else 0
+            if (key is ItemStackKey) minOf(
+                target.amount,
+                key.vanillaMaxStackSize,
+                Int.MAX_VALUE.toLong()
+            ).toInt() else 0
         if (takeable <= 0 && categories.isEmpty()) return null
         return SlotMenu(menuSerial, takeable, categories.map { it.name })
     }

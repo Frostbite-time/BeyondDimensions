@@ -1,12 +1,5 @@
 package com.wintercogs.beyonddimensions.client.ui.storage.section
 
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageLayout
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
-import com.wintercogs.beyonddimensions.client.ui.storage.extension.StorageWorkbenchHost
-import com.wintercogs.beyonddimensions.client.ui.storage.extension.WorkbenchInfo
-
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -22,6 +15,12 @@ import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.client.ui.component.BdPlayerInventory
 import com.wintercogs.beyonddimensions.client.ui.component.BdSectionLabel
 import com.wintercogs.beyonddimensions.client.ui.component.SLOT_PITCH
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageLayout
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
+import com.wintercogs.beyonddimensions.client.ui.storage.extension.StorageWorkbenchHost
+import com.wintercogs.beyonddimensions.client.ui.storage.extension.WorkbenchInfo
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.host.gameState
@@ -62,6 +61,7 @@ internal fun bottomHeight(width: Int, workbenches: StorageWorkbenchHost, shown: 
         when {
             workbenchBeside(width, workbenches) ->
                 maxOf(workbenchAreaHeight(workbenches), WORKBENCH_CONTENT_TOP + INVENTORY_HEIGHT)
+
             !shown -> WORKBENCH_CONTENT_TOP + INVENTORY_HEIGHT
             else -> workbenchAreaHeight(workbenches) + SECTION_GAP + INVENTORY_HEIGHT
         }

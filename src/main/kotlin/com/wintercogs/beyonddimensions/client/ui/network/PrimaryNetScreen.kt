@@ -24,7 +24,10 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.PrimaryNetSwitchAction
 import com.wintercogs.beyonddimensions.client.gui.NetMenuType
 import com.wintercogs.beyonddimensions.client.ui.base.BdMenuScreen
 import com.wintercogs.beyonddimensions.client.ui.base.tr
-import com.wintercogs.beyonddimensions.client.ui.component.*
+import com.wintercogs.beyonddimensions.client.ui.component.BdMachineWindow
+import com.wintercogs.beyonddimensions.client.ui.component.BdScrollColumn
+import com.wintercogs.beyonddimensions.client.ui.component.BdSectionLabel
+import com.wintercogs.beyonddimensions.client.ui.component.MACHINE_RAIL_CHROME_WIDTH
 import com.wintercogs.beyonddimensions.common.init.BDBlocks
 import com.wintercogs.beyonddimensions.common.menu.PrimaryNetSwitcherMenu
 import com.wintercogs.beyonddimensions.network.packet.c2s.OpenNetGuiPacket
@@ -36,11 +39,7 @@ import dev.compixel.host.gameState
 import dev.compixel.ui.ore.button.OreButton
 import dev.compixel.ui.ore.button.OreButtonStyle
 import dev.compixel.ui.ore.button.OreIconButton
-import dev.compixel.ui.ore.display.OreBadge
-import dev.compixel.ui.ore.display.OreGlyph
-import dev.compixel.ui.ore.display.OreIcon
-import dev.compixel.ui.ore.display.OreText
-import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.display.*
 import dev.compixel.ui.ore.input.OreTextField
 import dev.compixel.ui.ore.layout.OreSurface
 import dev.compixel.ui.ore.layout.OreSurfaceStyle
@@ -115,8 +114,8 @@ class PrimaryNetScreen(menu: PrimaryNetSwitcherMenu, inventory: Inventory, title
                     val needle = query.trim().removePrefix("#")
                     options.filter {
                         query.isBlank() ||
-                            it.displayName().contains(query, ignoreCase = true) ||
-                            it.netId().toString().contains(needle)
+                                it.displayName().contains(query, ignoreCase = true) ||
+                                it.netId().toString().contains(needle)
                     }
                 }
             OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
@@ -153,7 +152,12 @@ class PrimaryNetScreen(menu: PrimaryNetSwitcherMenu, inventory: Inventory, title
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                OreText(text.primary, color = colors[OreColors.mutedText], style = OreTheme.typography.caption, maxLines = 1)
+                OreText(
+                    text.primary,
+                    color = colors[OreColors.mutedText],
+                    style = OreTheme.typography.caption,
+                    maxLines = 1
+                )
                 OreText(
                     current?.displayName() ?: text.none,
                     Modifier.weight(1f),

@@ -2,10 +2,6 @@
 
 package com.wintercogs.beyonddimensions.client.ui.storage.section
 
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -30,6 +26,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.client.ui.component.BdIcons
 import com.wintercogs.beyonddimensions.client.ui.component.BdSettingRow
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
 import com.wintercogs.beyonddimensions.common.menu.widget.StorageSort
 import dev.compixel.host.gameState
 import dev.compixel.ui.ore.button.OreButton
@@ -174,7 +173,12 @@ internal fun StorageToolbar(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            OreText(text.secondarySort, style = style, color = colors[OreColors.mutedText], maxLines = 1)
+                            OreText(
+                                text.secondarySort,
+                                style = style,
+                                color = colors[OreColors.mutedText],
+                                maxLines = 1
+                            )
                             OreText(
                                 text.sortNames[secondary] ?: "",
                                 style = style,
@@ -234,7 +238,8 @@ internal fun SearchHelp(text: StorageText, rule: String = text.searchRule) {
     val exampleWidth =
         remember(text.searchSyntax, style, density) {
             with(density) {
-                text.searchSyntax.maxOf { (example, _) -> measurer.measure(example, style, maxLines = 1).size.width }.toDp()
+                text.searchSyntax.maxOf { (example, _) -> measurer.measure(example, style, maxLines = 1).size.width }
+                    .toDp()
             }
         }
     OreText(text.searchHelp, style = style, color = colors[OreColors.text], maxLines = 1)
@@ -332,9 +337,11 @@ private fun rememberSortGridSize(text: StorageText): SortGridSize {
         with(density) {
             fun width(label: String) = measurer.measure(label, style, softWrap = false).size.width.toDp()
             val nameWidth = text.sortNames.values.maxOf(::width) + 18.dp
-            val resetWidth = maxOf(20.dp, measurer.measure(text.none, caption, softWrap = false).size.width.toDp() + 8.dp)
+            val resetWidth =
+                maxOf(20.dp, measurer.measure(text.none, caption, softWrap = false).size.width.toDp() + 8.dp)
             val headerWidth = maxOf(width(text.sort) + 12.dp, width(text.secondarySort) + resetWidth + 14.dp)
-            val available = minOf(SORT_POPOVER_MAX_WIDTH, viewport.toDp() - 10.dp) - SORT_POPOVER_PADDING * 2 - SORT_GRID_GAP
+            val available =
+                minOf(SORT_POPOVER_MAX_WIDTH, viewport.toDp() - 10.dp) - SORT_POPOVER_PADDING * 2 - SORT_GRID_GAP
             val column = minOf(maxOf(62.dp, nameWidth, headerWidth), (available / 2).coerceAtLeast(1.dp))
             val inner = (column - 18.dp).roundToPx().coerceAtLeast(1)
             val rows = text.sortNames.mapValues { (_, name) ->

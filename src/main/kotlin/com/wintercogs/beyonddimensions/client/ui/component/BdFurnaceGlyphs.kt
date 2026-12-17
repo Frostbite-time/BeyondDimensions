@@ -18,7 +18,7 @@ const val FURNACE_GLYPH_HEIGHT = 16
 
 private val CONDUIT =
     listOf(0, 1, 3, 4, 6, 7, 9, 10).map { Triple(it, 7, 4) } +
-        listOf(Triple(12, 5, 8), Triple(13, 6, 6), Triple(14, 7, 4), Triple(15, 8, 2))
+            listOf(Triple(12, 5, 8), Triple(13, 6, 6), Triple(14, 7, 4), Triple(15, 8, 2))
 
 /** 熔炼进度导管：自上而下点亮，熔炼时流光顺着进度下移 */
 @Composable

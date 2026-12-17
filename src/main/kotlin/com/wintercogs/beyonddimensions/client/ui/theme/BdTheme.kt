@@ -8,11 +8,7 @@ import dev.compixel.ui.UiDesign
 import dev.compixel.ui.ore.theme.OreColors
 import dev.compixel.ui.ore.theme.OreSounds
 import dev.compixel.ui.ore.theme.OreTheme
-import dev.compixel.ui.theme.ColorSchemeOwner
-import dev.compixel.ui.theme.ColorValues
-import dev.compixel.ui.theme.SoundSchemeOwner
-import dev.compixel.ui.theme.colors
-import dev.compixel.ui.theme.sounds
+import dev.compixel.ui.theme.*
 
 /**
  * 超越维度的界面设计：基于 Ore UI 配色与音效体系，以 `beyonddimensions` 命名空间持有独立配色列表

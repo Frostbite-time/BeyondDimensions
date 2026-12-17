@@ -1,15 +1,9 @@
 package com.wintercogs.beyonddimensions.client.ui.storage.extension
 
-import com.wintercogs.beyonddimensions.client.ui.storage.section.LABEL_HEIGHT
-
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +16,7 @@ import com.wintercogs.beyonddimensions.client.ui.component.BdSlot
 import com.wintercogs.beyonddimensions.client.ui.component.BdSlotGrid
 import com.wintercogs.beyonddimensions.client.ui.component.SLOT_PITCH
 import com.wintercogs.beyonddimensions.client.ui.component.bdWheelStep
+import com.wintercogs.beyonddimensions.client.ui.storage.section.LABEL_HEIGHT
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import com.wintercogs.beyonddimensions.common.menu.widget.AnvilWidget
 import com.wintercogs.beyonddimensions.common.menu.widget.SmithingWidget
@@ -36,11 +31,7 @@ import dev.compixel.forge.item.MinecraftItemIcon
 import dev.compixel.host.gameState
 import dev.compixel.ui.ore.button.OreButton
 import dev.compixel.ui.ore.button.OreButtonStyle
-import dev.compixel.ui.ore.display.OreBadge
-import dev.compixel.ui.ore.display.OreGlyph
-import dev.compixel.ui.ore.display.OreIcon
-import dev.compixel.ui.ore.display.OreText
-import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.display.*
 import dev.compixel.ui.ore.input.OreTextField
 import dev.compixel.ui.ore.inventory.OreSlotGroup
 import dev.compixel.ui.ore.layout.OreSurface
@@ -217,6 +208,7 @@ internal object AnvilWorkbench : StorageWorkbench {
                 cost <= 0 -> null to true
                 cost >= 40 && !context.player.abilities.instabuild ->
                     Component.translatable("container.repair.expensive").string to false
+
                 !result.hasItem() -> null to true
                 else -> Component.translatable("container.repair.cost", cost).string to result.mayPickup(context.player)
             }
@@ -226,7 +218,12 @@ internal object AnvilWorkbench : StorageWorkbench {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BdSlot(scope.slots, inputSlot)
                 Spacer(Modifier.width(3.dp))
-                OreIcon(OreGlyph.Plus, Modifier.size(8.dp), color = colors[OreColors.mutedText], shadowColor = Color.Transparent)
+                OreIcon(
+                    OreGlyph.Plus,
+                    Modifier.size(8.dp),
+                    color = colors[OreColors.mutedText],
+                    shadowColor = Color.Transparent
+                )
                 Spacer(Modifier.width(3.dp))
                 BdSlot(scope.slots, additionSlot)
                 WorkbenchArrow()
@@ -272,7 +269,14 @@ private fun underlayIcon(sprite: ResourceLocation) =
     ItemIcon.drawn(
         "Smithing slot underlay $sprite",
         { graphics ->
-            graphics.blit(0, 0, 0, 16, 16, Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(sprite))
+            graphics.blit(
+                0,
+                0,
+                0,
+                16,
+                16,
+                Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(sprite)
+            )
         },
         NativeRefresh.STATIC,
     )
@@ -424,7 +428,9 @@ private fun RecipeCell(option: RecipeOption, selected: Boolean, onClick: () -> U
             Modifier.size(SLOT_PITCH.dp)
                 .then(
                     when {
-                        selected -> Modifier.background(colors[OreColors.primaryContainer]).border(1.dp, colors[OreColors.indicator])
+                        selected -> Modifier.background(colors[OreColors.primaryContainer])
+                            .border(1.dp, colors[OreColors.indicator])
+
                         hovered -> Modifier.background(colors[OreColors.rowHover])
                         else -> Modifier
                     }

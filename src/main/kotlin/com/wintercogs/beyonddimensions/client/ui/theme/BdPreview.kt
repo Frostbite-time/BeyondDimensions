@@ -30,12 +30,7 @@ import dev.compixel.forge.item.MinecraftItemIcon
 import dev.compixel.ui.ore.button.OreButton
 import dev.compixel.ui.ore.button.OreButtonStyle
 import dev.compixel.ui.ore.button.OreIconButton
-import dev.compixel.ui.ore.display.OreBadge
-import dev.compixel.ui.ore.display.OreGlyph
-import dev.compixel.ui.ore.display.OreIcon
-import dev.compixel.ui.ore.display.OreProgressBar
-import dev.compixel.ui.ore.display.OreText
-import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.display.*
 import dev.compixel.ui.ore.input.OreIntField
 import dev.compixel.ui.ore.input.OreTextField
 import dev.compixel.ui.ore.inventory.OreSlot
@@ -49,11 +44,11 @@ import dev.compixel.ui.ore.selection.OreSwitch
 import dev.compixel.ui.ore.theme.OreColors
 import dev.compixel.ui.ore.theme.OreSounds
 import dev.compixel.ui.ore.theme.OreTheme
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import kotlin.math.roundToInt
 
 private const val COLUMNS = 9
 private const val STORAGE_ROWS = 3
@@ -77,20 +72,48 @@ internal class BdPreviewContent {
     val icon = ItemIcon.snapshot(ItemStack(BDItems.NET_TERMINAL_ITEM.get()))
     val items =
         listOf(
-            Stack(Items.COBBLESTONE, "1.2K", marked = true), Stack(Items.IRON_INGOT, "860"), Stack(Items.REDSTONE, "732"),
-            Stack(Items.COAL, "615"), Stack(Items.OAK_LOG, "482"), Stack(Items.COPPER_INGOT, "357"),
-            Stack(Items.SAND, "309"), Stack(Items.LAPIS_LAZULI, "288"), Stack(Items.GOLD_INGOT, "256"),
-            Stack(Items.STONE, "208"), Stack(Items.GLASS, "196"), Stack(Items.SPRUCE_LOG, "162"),
-            Stack(Items.QUARTZ, "150"), Stack(Items.EMERALD, "128"), Stack(Items.AMETHYST_SHARD, "96"),
-            Stack(Items.DIAMOND, "64"), Stack(Items.GLOWSTONE_DUST, "58"), Stack(Items.ENDER_PEARL, "56"),
-            Stack(Items.OAK_PLANKS, "48"), Stack(Items.BRICKS, "42"), Stack(Items.OBSIDIAN, "39"),
-            Stack(Items.STICK, "36"), Stack(Items.PAPER, "32"), Stack(Items.LEATHER, "28"),
-            Stack(Items.STRING, "26"), Stack(Items.SLIME_BALL, "24"), Stack(Items.BLAZE_ROD, "23"),
-            Stack(Items.TORCH, "22"), Stack(Items.REDSTONE_TORCH, "20"), Stack(Items.REPEATER, "18"),
-            Stack(Items.PISTON, "16"), Stack(Items.HOPPER, "14"), Stack(Items.RAIL, "12"),
-            Stack(Items.POWERED_RAIL, "10"), Stack(Items.CHEST, "9"), Stack(Items.FURNACE, "8"),
-            Stack(Items.BOOK, "7"), Stack(Items.COMPASS, "6"), Stack(Items.CLOCK, "5"),
-            Stack(Items.TNT, "4"), Stack(Items.ANVIL, "3"), Stack(Items.LANTERN, "2"),
+            Stack(Items.COBBLESTONE, "1.2K", marked = true),
+            Stack(Items.IRON_INGOT, "860"),
+            Stack(Items.REDSTONE, "732"),
+            Stack(Items.COAL, "615"),
+            Stack(Items.OAK_LOG, "482"),
+            Stack(Items.COPPER_INGOT, "357"),
+            Stack(Items.SAND, "309"),
+            Stack(Items.LAPIS_LAZULI, "288"),
+            Stack(Items.GOLD_INGOT, "256"),
+            Stack(Items.STONE, "208"),
+            Stack(Items.GLASS, "196"),
+            Stack(Items.SPRUCE_LOG, "162"),
+            Stack(Items.QUARTZ, "150"),
+            Stack(Items.EMERALD, "128"),
+            Stack(Items.AMETHYST_SHARD, "96"),
+            Stack(Items.DIAMOND, "64"),
+            Stack(Items.GLOWSTONE_DUST, "58"),
+            Stack(Items.ENDER_PEARL, "56"),
+            Stack(Items.OAK_PLANKS, "48"),
+            Stack(Items.BRICKS, "42"),
+            Stack(Items.OBSIDIAN, "39"),
+            Stack(Items.STICK, "36"),
+            Stack(Items.PAPER, "32"),
+            Stack(Items.LEATHER, "28"),
+            Stack(Items.STRING, "26"),
+            Stack(Items.SLIME_BALL, "24"),
+            Stack(Items.BLAZE_ROD, "23"),
+            Stack(Items.TORCH, "22"),
+            Stack(Items.REDSTONE_TORCH, "20"),
+            Stack(Items.REPEATER, "18"),
+            Stack(Items.PISTON, "16"),
+            Stack(Items.HOPPER, "14"),
+            Stack(Items.RAIL, "12"),
+            Stack(Items.POWERED_RAIL, "10"),
+            Stack(Items.CHEST, "9"),
+            Stack(Items.FURNACE, "8"),
+            Stack(Items.BOOK, "7"),
+            Stack(Items.COMPASS, "6"),
+            Stack(Items.CLOCK, "5"),
+            Stack(Items.TNT, "4"),
+            Stack(Items.ANVIL, "3"),
+            Stack(Items.LANTERN, "2"),
         )
     val inventory =
         listOf(
@@ -103,8 +126,15 @@ internal class BdPreviewContent {
         )
     val hotbar =
         listOf(
-            Stack(Items.IRON_SWORD), Stack(Items.DIAMOND_PICKAXE), Stack(Items.IRON_AXE), Stack(Items.TORCH, "32"),
-            null, null, Stack(Items.COBBLESTONE, "64"), Stack(Items.COOKED_BEEF, "6"), Stack(BDItems.NET_TERMINAL_ITEM.get()),
+            Stack(Items.IRON_SWORD),
+            Stack(Items.DIAMOND_PICKAXE),
+            Stack(Items.IRON_AXE),
+            Stack(Items.TORCH, "32"),
+            null,
+            null,
+            Stack(Items.COBBLESTONE, "64"),
+            Stack(Items.COOKED_BEEF, "6"),
+            Stack(BDItems.NET_TERMINAL_ITEM.get()),
         )
     val diamond = Stack(Items.DIAMOND)
     val stick = Stack(Items.STICK)
@@ -184,10 +214,18 @@ internal fun BdPreview(content: BdPreviewContent) {
                         titles[destination(-1)], { show(index - 1) }, Modifier.size(14.dp),
                         enabled = index > 0, style = OreButtonStyle.Ghost, sound = OreTheme.sounds[OreSounds.tab],
                     ) { OreIcon(OreGlyph.ChevronLeft, shadowColor = Color.Transparent) }
-                    OreText("${index + 1} / ${titles.size}", style = OreTheme.typography.mono, color = OreTheme.colors[OreColors.mutedText])
+                    OreText(
+                        "${index + 1} / ${titles.size}",
+                        style = OreTheme.typography.mono,
+                        color = OreTheme.colors[OreColors.mutedText]
+                    )
                     OreIconButton(
-                        titles[destination(1)], { show(index + 1) }, Modifier.size(14.dp),
-                        enabled = index < titles.lastIndex, style = OreButtonStyle.Ghost, sound = OreTheme.sounds[OreSounds.tab],
+                        titles[destination(1)],
+                        { show(index + 1) },
+                        Modifier.size(14.dp),
+                        enabled = index < titles.lastIndex,
+                        style = OreButtonStyle.Ghost,
+                        sound = OreTheme.sounds[OreSounds.tab],
                     ) { OreIcon(OreGlyph.ChevronRight, shadowColor = Color.Transparent) }
                 }
             },
@@ -338,7 +376,12 @@ private fun StoragePreview(content: BdPreviewContent, showWorkbench: Boolean) {
 }
 
 @Composable
-private fun PreviewGrid(rows: Int, columns: Int = COLUMNS, compact: Boolean = false, item: (Int) -> BdPreviewContent.Stack?) {
+private fun PreviewGrid(
+    rows: Int,
+    columns: Int = COLUMNS,
+    compact: Boolean = false,
+    item: (Int) -> BdPreviewContent.Stack?
+) {
     OreSlotGroup {
         Column {
             repeat(rows) { row ->
@@ -387,7 +430,12 @@ private fun MachinePreview(content: BdPreviewContent) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         OreText("32.8K FE", style = OreTheme.typography.headline)
         Spacer(Modifier.weight(1f))
-        OreIcon(OreGlyph.ArrowUp, Modifier.size(9.dp), color = colors[OreColors.indicator], shadowColor = Color.Transparent)
+        OreIcon(
+            OreGlyph.ArrowUp,
+            Modifier.size(9.dp),
+            color = colors[OreColors.indicator],
+            shadowColor = Color.Transparent
+        )
         Spacer(Modifier.width(2.dp))
         OreText("128 FE/t", color = colors[OreColors.text], style = OreTheme.typography.mono)
     }
@@ -399,7 +447,11 @@ private fun MachinePreview(content: BdPreviewContent) {
         BdEnergyFlowChart(flow, flow.size, Modifier.weight(1f).fillMaxHeight())
     }
     Spacer(Modifier.height(7.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         OreText(content.furnace, style = OreTheme.typography.title)
         OreDivider(Modifier.weight(1f))
         OreBadge(content.online, tone = OreTone.Success)

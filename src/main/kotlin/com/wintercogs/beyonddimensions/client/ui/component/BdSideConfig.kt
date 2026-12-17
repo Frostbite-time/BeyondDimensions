@@ -8,7 +8,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
@@ -53,7 +52,7 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.entity.BlockEntity
-import java.util.EnumMap
+import java.util.*
 
 @Immutable
 data class SideFace(
@@ -159,7 +158,10 @@ fun BdMachineSides(title: String, state: SidesState, shown: Boolean, onPick: (Ma
                                 state.modes,
                                 shown,
                                 onPick,
-                                Modifier.offset((face.column * (CELL + CELL_GAP)).dp, (face.row * (CELL + CELL_GAP)).dp),
+                                Modifier.offset(
+                                    (face.column * (CELL + CELL_GAP)).dp,
+                                    (face.row * (CELL + CELL_GAP)).dp
+                                ),
                             )
                         }
                     }

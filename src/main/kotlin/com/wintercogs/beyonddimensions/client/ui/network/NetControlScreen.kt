@@ -25,11 +25,7 @@ import dev.compixel.host.gameState
 import dev.compixel.ui.ore.button.OreButton
 import dev.compixel.ui.ore.button.OreButtonStyle
 import dev.compixel.ui.ore.button.OreIconButton
-import dev.compixel.ui.ore.display.OreBadge
-import dev.compixel.ui.ore.display.OreGlyph
-import dev.compixel.ui.ore.display.OreIcon
-import dev.compixel.ui.ore.display.OreText
-import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.display.*
 import dev.compixel.ui.ore.layout.OreSurface
 import dev.compixel.ui.ore.layout.OreSurfaceStyle
 import dev.compixel.ui.ore.navigation.OreListItem
@@ -41,7 +37,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
-import java.util.UUID
+import java.util.*
 
 private const val PANEL_WIDTH = 98
 
@@ -150,9 +146,16 @@ class NetControlScreen(menu: NetControlMenu, inventory: Inventory, title: Compon
                                 }
                             }
                             OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
-                                BdScrollColumn(Modifier.padding(2.dp).heightIn(min = NETWORK_LIST_MIN_HEIGHT.dp, max = 196.dp)) {
+                                BdScrollColumn(
+                                    Modifier.padding(2.dp).heightIn(min = NETWORK_LIST_MIN_HEIGHT.dp, max = 196.dp)
+                                ) {
                                     members.forEachIndexed { index, member ->
-                                        MemberRow(member, selected = member == selected, striped = index % 2 == 1, text = text) {
+                                        MemberRow(
+                                            member,
+                                            selected = member == selected,
+                                            striped = index % 2 == 1,
+                                            text = text
+                                        ) {
                                             chosen = member.id
                                         }
                                     }
@@ -234,7 +237,10 @@ private fun MemberPanel(
         OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
             Column(Modifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 OreText(member.name, color = colors[OreColors.text], maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     RoleBadge(member.role, text.roles.getValue(member.role))
                     if (member.self) {
                         OreText(

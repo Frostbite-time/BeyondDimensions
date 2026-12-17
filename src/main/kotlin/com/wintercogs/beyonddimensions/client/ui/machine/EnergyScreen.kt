@@ -1,11 +1,7 @@
 package com.wintercogs.beyonddimensions.client.ui.machine
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -23,11 +19,7 @@ import com.wintercogs.beyonddimensions.common.menu.state.EnergyHistory
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.host.gameState
-import dev.compixel.ui.ore.display.OreGlyph
-import dev.compixel.ui.ore.display.OreIcon
-import dev.compixel.ui.ore.display.OreProgressBar
-import dev.compixel.ui.ore.display.OreText
-import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.display.*
 import dev.compixel.ui.ore.layout.OreSurface
 import dev.compixel.ui.ore.layout.OreSurfaceStyle
 import dev.compixel.ui.ore.overlay.OreTooltip
@@ -38,7 +30,7 @@ import dev.compixel.ui.ore.theme.OreTheme
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
-import java.util.Locale
+import java.util.*
 import kotlin.math.abs
 
 private const val CHART_COLUMNS = 9 * SLOT_PITCH - 4
@@ -239,7 +231,10 @@ private fun EnergyReadout(stored: Long, capacity: Long, rate: Double, charts: Ch
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     if (rate != 0.0) {
                         OreIcon(
                             if (rate > 0) OreGlyph.ArrowUp else OreGlyph.ArrowDown,
@@ -304,7 +299,10 @@ private fun EnergyReadout(stored: Long, capacity: Long, rate: Double, charts: Ch
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
                     OreIcon(
                         OreGlyph.ArrowUp,
                         Modifier.size(6.dp),
@@ -318,7 +316,10 @@ private fun EnergyReadout(stored: Long, capacity: Long, rate: Double, charts: Ch
                         maxLines = 1,
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
                     OreIcon(
                         OreGlyph.ArrowDown,
                         Modifier.size(6.dp),
@@ -337,7 +338,12 @@ private fun EnergyReadout(stored: Long, capacity: Long, rate: Double, charts: Ch
     }
     Spacer(Modifier.height(3.dp))
     if (chartTab == 0) {
-        OreTooltip(charts.range, Modifier.fillMaxWidth(), enabled = charts.trend.isNotEmpty(), mode = OreTooltipMode.Immediate) {
+        OreTooltip(
+            charts.range,
+            Modifier.fillMaxWidth(),
+            enabled = charts.trend.isNotEmpty(),
+            mode = OreTooltipMode.Immediate
+        ) {
             BdEnergyTrendChart(charts.trend, FLOW_BARS, Modifier.fillMaxWidth().height(44.dp))
         }
     } else {

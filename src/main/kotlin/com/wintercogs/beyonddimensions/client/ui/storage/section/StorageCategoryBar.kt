@@ -2,11 +2,6 @@
 
 package com.wintercogs.beyonddimensions.client.ui.storage.section
 
-import com.wintercogs.beyonddimensions.client.ui.storage.CategoryTab
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
-import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -17,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.zIndex
 import com.wintercogs.beyonddimensions.client.ui.component.BdScrollColumn
+import com.wintercogs.beyonddimensions.client.ui.storage.CategoryTab
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageAct
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
+import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
 import dev.compixel.forge.item.MinecraftItemIcon
 import dev.compixel.host.gameState
 import dev.compixel.ui.ore.button.OreButtonStyle
@@ -144,7 +142,8 @@ internal fun StorageCategoryBar(
                                 spans[index] = it.positionInParent().x to it.size.width.toFloat()
                             }
                                 .then(
-                                    if (index == dragged) Modifier.zIndex(1f).graphicsLayer { translationX = dragOffset }
+                                    if (index == dragged) Modifier.zIndex(1f)
+                                        .graphicsLayer { translationX = dragOffset }
                                     else Modifier
                                 )
                                 .pointerInput(index, count) {
@@ -402,7 +401,12 @@ private fun CategoryListOption(
         ) {
             Box(Modifier.size(8.dp), contentAlignment = Alignment.Center) {
                 if (tab.icon != null) MinecraftItemIcon(tab.icon, Modifier.fillMaxSize())
-                else OreIcon(OreGlyph.Funnel, Modifier.size(8.dp), color = colors[OreColors.mutedText], shadowColor = Color.Transparent)
+                else OreIcon(
+                    OreGlyph.Funnel,
+                    Modifier.size(8.dp),
+                    color = colors[OreColors.mutedText],
+                    shadowColor = Color.Transparent
+                )
             }
             OreText(
                 tab.name,
@@ -413,7 +417,12 @@ private fun CategoryListOption(
                 overflow = TextOverflow.Ellipsis,
             )
             if (editing) {
-                OreIcon(OreGlyph.Pencil, Modifier.size(7.dp), color = colors[OreColors.indicator], shadowColor = Color.Transparent)
+                OreIcon(
+                    OreGlyph.Pencil,
+                    Modifier.size(7.dp),
+                    color = colors[OreColors.indicator],
+                    shadowColor = Color.Transparent
+                )
             }
         }
     }

@@ -23,11 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.wintercogs.beyonddimensions.api.ui.page.BdPageSize
 import com.wintercogs.beyonddimensions.api.ui.page.BdPages
-import com.wintercogs.beyonddimensions.client.ui.base.BdPageHost
-import com.wintercogs.beyonddimensions.client.ui.base.InjectedPages
-import com.wintercogs.beyonddimensions.client.ui.base.InjectedTabs
-import com.wintercogs.beyonddimensions.client.ui.base.rememberPageSelection
-import com.wintercogs.beyonddimensions.client.ui.base.tr
+import com.wintercogs.beyonddimensions.client.ui.base.*
 import com.wintercogs.beyonddimensions.config.ClientConfigRuntime
 import com.wintercogs.beyonddimensions.integration.ModPresence
 import com.wintercogs.beyonddimensions.integration.OtherModIds
@@ -36,17 +32,13 @@ import dev.compixel.forge.item.MinecraftItemIcon
 import dev.compixel.host.ScreenTransition
 import dev.compixel.ui.ore.button.OreButtonStyle
 import dev.compixel.ui.ore.button.OreIconButton
-import dev.compixel.ui.ore.display.OreBadge
-import dev.compixel.ui.ore.display.OreGlyph
-import dev.compixel.ui.ore.display.OreIcon
-import dev.compixel.ui.ore.display.OreText
-import dev.compixel.ui.ore.display.OreTone
+import dev.compixel.ui.ore.display.*
 import dev.compixel.ui.ore.layout.OreDivider
 import dev.compixel.ui.ore.layout.OreSurface
 import dev.compixel.ui.ore.layout.OreSurfaceStyle
 import dev.compixel.ui.ore.navigation.OreNavigationRail
-import dev.compixel.ui.ore.navigation.OreNavigationRailStyle
 import dev.compixel.ui.ore.navigation.OreNavigationRailItem
+import dev.compixel.ui.ore.navigation.OreNavigationRailStyle
 import dev.compixel.ui.ore.theme.OreColors
 import dev.compixel.ui.ore.theme.OreTheme
 import dev.compixel.ui.theme.LocalColorEditor
@@ -65,6 +57,7 @@ const val HEADER_TOTAL_HEIGHT = HEADER_HEIGHT + 1
 
 /** 共享窄侧栏：底色内宽 20 dp，不含 Docked 栏贴着页面的 1 dp 接缝。 */
 private const val RAIL_SEAM = 1
+
 // JEI 的默认角落工具：6 dp 边距、20 dp 按钮、2 dp 间隔，窗口边另留 1 dp。
 private const val JEI_CORNER = 6 + 20 + 1
 private const val JEI_LEFT_CORNER = JEI_CORNER + 2 + 20
@@ -335,7 +328,10 @@ fun BdTabbedWindow(
             val content = body.measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = bodyHeight))
             val windowWidth = content.width.coerceIn(constraints.minWidth, constraints.maxWidth)
             val title = top.measure(Constraints(windowWidth, windowWidth, 0, constraints.maxHeight))
-            layout(windowWidth, (title.height + content.height).coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            layout(
+                windowWidth,
+                (title.height + content.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+            ) {
                 title.place(0, 0)
                 content.place(0, title.height)
             }
@@ -452,9 +448,9 @@ private fun Modifier.centerContent(railTotal: Dp) = layout { measurable, constra
     val leftCorner = JEI_LEFT_CORNER.dp.roundToPx()
     val avoidCorner =
         centered < leftCorner && constraints.hasBoundedWidth &&
-            constraints.maxWidth - placeable.width >= leftCorner + corner &&
-            constraints.hasBoundedHeight && constraints.maxHeight - placeable.height < 2 * corner &&
-            ModPresence.isRawLoaded(OtherModIds.JEI)
+                constraints.maxWidth - placeable.width >= leftCorner + corner &&
+                constraints.hasBoundedHeight && constraints.maxHeight - placeable.height < 2 * corner &&
+                ModPresence.isRawLoaded(OtherModIds.JEI)
     val left = if (avoidCorner) leftCorner else centered
     layout(placeable.width, placeable.height) { placeable.place(left - room, 0) }
 }

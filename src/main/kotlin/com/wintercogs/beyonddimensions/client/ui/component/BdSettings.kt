@@ -24,11 +24,7 @@ import dev.compixel.ui.ore.input.OreLongField
 import dev.compixel.ui.ore.layout.OreDivider
 import dev.compixel.ui.ore.overlay.OreTooltip
 import dev.compixel.ui.ore.overlay.OreTooltipMode
-import dev.compixel.ui.ore.selection.OreChip
-import dev.compixel.ui.ore.selection.OreChipGroup
-import dev.compixel.ui.ore.selection.OreSegmentedButton
-import dev.compixel.ui.ore.selection.OreSelect
-import dev.compixel.ui.ore.selection.OreSwitch
+import dev.compixel.ui.ore.selection.*
 import dev.compixel.ui.ore.theme.OreColors
 import dev.compixel.ui.ore.theme.OreTheme
 import net.minecraft.resources.ResourceLocation
