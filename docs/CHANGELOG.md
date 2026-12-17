@@ -1,11 +1,17 @@
 ## English
 
-- Migrated all screens and UI extension APIs (`BdPage`, `StorageWorkbench`) to **CompixelUI 0.2.0**. Requires CompixelUI `0.2.0` (`[0.2.0, 0.3)`) together with a compatible Kotlin runtime mod (such as Kotlin for Forge). Add-ons using BD's UI extension APIs need to update to CompixelUI 0.2.0's unified `gameState` and `gameThread` model.
-- Added independent integer UI scaling (`Auto`, `Follow game`, or fixed `1x`–`16x`) and a minimum visible rows setting for `Auto` mode in the storage screen settings, keeping the storage grid spacious and sharp under Auto GUI scale or smaller windows.
-- Added an injectable side panel API (`StorageSidePanel` / `StorageSidePanels`) for the right-side expandable area of the storage screen, allowing add-ons to open custom panels alongside the storage grid. The built-in category editor now uses the same system.
+- Redesigned the storage terminal, network management screens and machine controls. Reworked sorting, categories and the crafting workspace, and added an option to turn off window animations.
+- Use the drop key over a storage slot to drop one item, or hold Ctrl (Command on macOS) to drop a stack. With a fresh configuration, right-clicking with an empty cursor now takes half a stack. You can turn the right-click menu back on in settings.
+- Fixed terminal actions being ignored when client and server stack limits differed. Also fixed missing item information in tooltip searches and hover text.
+- Added startup controls for mod integrations in `config/beyonddimensions-startup.toml`. You can disable all integrations or individual ones. Dependent integrations are skipped automatically. Restart to apply changes.
+
+**Upgrading** — Install **CompixelUI 0.3.x** and a compatible Kotlin runtime such as Kotlin for Forge. Add-ons implementing `BdPage` must replace the `icon` property with `@Composable fun Icon()`. Before disabling integrations that add blocks, items or storage types, back up your world and keep client and server settings in sync.
 
 ## 中文
 
-- 将全部界面与界面扩展 API（`BdPage`、`StorageWorkbench`）迁移至 **CompixelUI 0.2.0**。需要安装 CompixelUI `0.2.0`（`[0.2.0, 0.3)`）及兼容的 Kotlin 运行时模组（如 Kotlin for Forge）；使用 BD 界面扩展接口的附属模组需要同步适配 CompixelUI 0.2.0 的 `gameState` 与 `gameThread`。
-- 存储界面设置新增独立的整数「界面缩放」（自动 / 跟随游戏 / `1x`–`16x`）以及自动模式下的「最少显示行数」选项，在原版自动缩放或较小窗口下也能保持清晰并留出足够空间。
-- 为存储界面右侧可展开区域新增注入式侧边面板接口（`StorageSidePanel` / `StorageSidePanels`），方便附属模组在不新开整页的前提下展示自定义内容；内置分类编辑区已改为通过同一机制注册。
+- 全面重做存储终端、网络管理和各类机器界面，重新布局排序、分类和工作区，并支持关闭窗口动画。
+- 鼠标指向存储格时，按丢弃键可丢出一个物品，按住 Ctrl（macOS 上为 Command）可丢出一组。新配置下，空手右键默认取出半组物品，仍可在设置中开启右键菜单。
+- 修复了客户端与服务端堆叠上限不一致时终端点击无响应的问题，也修复了提示框搜索和悬停提示中部分物品信息缺失的问题。
+- 新增联动模块启动配置 `config/beyonddimensions-startup.toml`，可统一或单独关闭联动。依赖已关闭模块的联动会自动停用，重启后生效。
+
+**升级提示**　请将 **CompixelUI 更新至 0.3.x**，并安装兼容的 Kotlin 运行时（如 Kotlin for Forge）。实现了 `BdPage` 的附属模组需将 `icon` 属性改为 `@Composable fun Icon()`。关闭涉及方块、物品或存储类型的联动前，请先备份存档，并保持客户端与服务端配置一致。
