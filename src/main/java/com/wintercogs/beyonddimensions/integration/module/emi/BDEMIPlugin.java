@@ -3,6 +3,8 @@ package com.wintercogs.beyonddimensions.integration.module.emi;
 import com.wintercogs.beyonddimensions.api.menu.workbench.StorageWorkbenchTypes;
 import com.wintercogs.beyonddimensions.common.init.BDMenus;
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu;
+import com.wintercogs.beyonddimensions.integration.ModPresence;
+import com.wintercogs.beyonddimensions.integration.OtherModIds;
 import com.wintercogs.beyonddimensions.integration.module.emi.exclusion.BDExclusionZones;
 import com.wintercogs.beyonddimensions.integration.module.emi.recipe.NetRecipeHandler;
 import com.wintercogs.beyonddimensions.integration.module.emi.slothandler.SlotDragHandler;
@@ -18,6 +20,10 @@ public class BDEMIPlugin implements EmiPlugin
     @Override
     public void register(EmiRegistry registry)
     {
+        if (!ModPresence.isLoaded(OtherModIds.EMI))
+        {
+            return;
+        }
         addRecipeHandlers(registry, BDMenus.Dimensions_Net_Menu.get());
         addRecipeHandlers(registry, BDMenus.Dimensions_Net_Terminal_Menu.get());
         registry.addGenericDragDropHandler(new SlotDragHandler());

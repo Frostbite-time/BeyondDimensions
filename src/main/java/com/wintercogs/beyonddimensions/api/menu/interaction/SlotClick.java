@@ -43,9 +43,30 @@ public final class SlotClick
      */
     public static final int DOUBLE = 1 << 4;
     /**
+     * 丢弃键操作（默认 Q），不对应鼠标按键；同时按住 {@link #CTRL} 表示整组丢弃
+     */
+    public static final int DROP = 1 << 5;
+    /**
+     * 非鼠标按键操作（如 {@link #DROP}）使用的按钮值
+     */
+    public static final int NO_BUTTON = -1;
+    /**
      * 全部修饰键与点击标志；服务端拒绝带有其他位的点击
      */
-    public static final int MODIFIERS = SHIFT | CTRL | ALT | SPACE | DOUBLE;
+    public static final int MODIFIERS = SHIFT | CTRL | ALT | SPACE | DOUBLE | DROP;
+
+    /**
+     * 校验按键与修饰标志组合是否合法：丢弃操作不带鼠标按键且只允许 {@link #DROP} 与 {@link #CTRL}，
+     * 其余点击使用左/右/中键（0..2）
+     */
+    public static boolean isValidInput(int button, int modifiers)
+    {
+        if ((modifiers & ~MODIFIERS) != 0)
+            return false;
+        if ((modifiers & DROP) != 0)
+            return button == NO_BUTTON && (modifiers & ~(DROP | CTRL)) == 0;
+        return button >= 0 && button <= 2;
+    }
 
     private final BDBaseMenu menu;
     private final Player player;
@@ -188,6 +209,14 @@ public final class SlotClick
     public boolean doubleClick()
     {
         return (modifiers & DOUBLE) != 0;
+    }
+
+    /**
+     * 是否为丢弃键操作，见 {@link #DROP}
+     */
+    public boolean drop()
+    {
+        return (modifiers & DROP) != 0;
     }
 
     /**

@@ -3,6 +3,10 @@
     {
       "type": "neoforge:mod_loaded",
       "modid": "ars_nouveau"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "beyonddimensions:ars_source_pathway"
     }
   ],
   "type": "minecraft:crafting_shaped",

@@ -32,7 +32,10 @@ public class RSModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(RecipeOutput recipeOutput, HolderLookup.@NotNull Provider holderLookup)
     {
-        RecipeOutput compatOutput = recipeOutput.withConditions(modLoaded(OtherModIds.REFINED_STORAGE));
+        RecipeOutput compatOutput = recipeOutput.withConditions(
+                modLoaded(OtherModIds.REFINED_STORAGE),
+                itemExists(RSModuleBlocks.RS_NET_PATHWAY.getId())
+        );
 
         super.buildRecipes(compatOutput, holderLookup);
 

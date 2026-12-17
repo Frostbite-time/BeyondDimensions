@@ -9,6 +9,7 @@ import com.ultramega.refinedtypes.type.source.SourceResourceType;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import com.wintercogs.beyonddimensions.integration.BDIntegrationModule;
 import com.wintercogs.beyonddimensions.integration.IIntegrationModule;
+import com.wintercogs.beyonddimensions.integration.ModPresence;
 import com.wintercogs.beyonddimensions.integration.OtherModIds;
 import com.wintercogs.beyonddimensions.integration.module.ars.storage.SourceStackKey;
 import com.wintercogs.beyonddimensions.integration.module.ifs.storage.WardenSoulStackKey;
@@ -18,7 +19,7 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
 import java.util.Optional;
 
-@BDIntegrationModule(modId = OtherModIds.REFINED_TYPES)
+@BDIntegrationModule(modId = OtherModIds.REFINED_TYPES, requires = {OtherModIds.REFINED_STORAGE})
 public class RSTypesModule implements IIntegrationModule
 {
     @Override
@@ -37,11 +38,17 @@ public class RSTypesModule implements IIntegrationModule
     public void onCommonSetup(FMLCommonSetupEvent event)
     {
         RSHelper.ISTACK_TO_RSKEY_MAP.put(EnergyStackKey.ID, stackType -> Optional.of(EnergyResource.createEnergyResource()));
-        RSHelper.ISTACK_TO_RSKEY_MAP.put(SourceStackKey.ID, stackType -> Optional.of(SourceResource.createSourceResource()));
-        RSHelper.ISTACK_TO_RSKEY_MAP.put(WardenSoulStackKey.ID, stackType -> Optional.of(SoulResource.createSoulResource()));
-
         RSHelper.RSKEY_TO_STACK_TYPE_MAP.put(EnergyResourceType.INSTANCE, key -> Optional.of(EnergyStackKey.INSTANCE));
-        RSHelper.RSKEY_TO_STACK_TYPE_MAP.put(SourceResourceType.INSTANCE, key -> Optional.of(SourceStackKey.INSTANCE));
-        RSHelper.RSKEY_TO_STACK_TYPE_MAP.put(SoulResourceType.INSTANCE, key -> Optional.of(WardenSoulStackKey.INSTANCE));
+
+        if (ModPresence.isLoaded(OtherModIds.ARS_NOUVEAU))
+        {
+            RSHelper.ISTACK_TO_RSKEY_MAP.put(SourceStackKey.ID, stackType -> Optional.of(SourceResource.createSourceResource()));
+            RSHelper.RSKEY_TO_STACK_TYPE_MAP.put(SourceResourceType.INSTANCE, key -> Optional.of(SourceStackKey.INSTANCE));
+        }
+        if (ModPresence.isLoaded(OtherModIds.INDUSTRIAL_FOREGOING_SOULS))
+        {
+            RSHelper.ISTACK_TO_RSKEY_MAP.put(WardenSoulStackKey.ID, stackType -> Optional.of(SoulResource.createSoulResource()));
+            RSHelper.RSKEY_TO_STACK_TYPE_MAP.put(SoulResourceType.INSTANCE, key -> Optional.of(WardenSoulStackKey.INSTANCE));
+        }
     }
 }

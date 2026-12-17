@@ -12,7 +12,7 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
 import java.util.Optional;
 
-@BDIntegrationModule(modId = OtherModIds.SOULPLIED_ENERGISTICS)
+@BDIntegrationModule(modId = OtherModIds.SOULPLIED_ENERGISTICS, requires = {OtherModIds.AE2, OtherModIds.INDUSTRIAL_FOREGOING_SOULS})
 public class AppIfsModule implements IIntegrationModule
 {
     @Override

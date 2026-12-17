@@ -2,6 +2,7 @@ package com.wintercogs.beyonddimensions.integration.module.create.datagen;
 
 import com.wintercogs.beyonddimensions.datagen.util.BDRecipeProvider;
 import com.wintercogs.beyonddimensions.integration.OtherModIds;
+import com.wintercogs.beyonddimensions.integration.module.create.init.CreateModuleBlocks;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.recipes.RecipeOutput;
@@ -26,7 +27,10 @@ public class CreateModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(RecipeOutput recipeOutput, HolderLookup.@NotNull Provider holderLookup)
     {
-        RecipeOutput compatOutput = recipeOutput.withConditions(modLoaded(OtherModIds.REFINED_STORAGE));
+        RecipeOutput compatOutput = recipeOutput.withConditions(
+                modLoaded(OtherModIds.CREATE),
+                itemExists(CreateModuleBlocks.SCHEMATICANNON_PATHWAY.getId())
+        );
 
         super.buildRecipes(compatOutput, holderLookup);
 

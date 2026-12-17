@@ -1,47 +1,49 @@
 package com.wintercogs.beyonddimensions.client.ui.machine
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.wintercogs.beyonddimensions.api.ui.page.BdPages
-import com.wintercogs.beyonddimensions.client.ui.base.*
-import com.wintercogs.beyonddimensions.client.ui.kit.*
-import com.wintercogs.beyonddimensions.client.ui.theme.Bd
-import com.wintercogs.beyonddimensions.client.ui.theme.BdColors
+import com.wintercogs.beyonddimensions.client.ui.base.BdInventoryScreen
+import com.wintercogs.beyonddimensions.client.ui.base.tr
+import com.wintercogs.beyonddimensions.client.ui.component.*
 import com.wintercogs.beyonddimensions.common.init.BDBlocks
 import com.wintercogs.beyonddimensions.common.menu.NetEnergyMenu
 import com.wintercogs.beyonddimensions.common.menu.state.EnergyHistory
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.host.gameState
-import dev.compixel.ui.ore.display.OreText
+import dev.compixel.ui.ore.display.*
+import dev.compixel.ui.ore.layout.OreSurface
+import dev.compixel.ui.ore.layout.OreSurfaceStyle
+import dev.compixel.ui.ore.overlay.OreTooltip
+import dev.compixel.ui.ore.overlay.OreTooltipMode
+import dev.compixel.ui.ore.selection.OreSegmentedButton
+import dev.compixel.ui.ore.theme.OreColors
+import dev.compixel.ui.ore.theme.OreTheme
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 import java.util.*
 import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
-/**
- * 维度网络能量通道：网络的存量与收支、近半分钟的存量与收支柱状图与玩家背包；设置页是各面的输入输出、主动弹出与红石控制。
- * 网络的容量极大，填充比例看不出变化，所以展示存量的走势。柱状图的数据由服务端为每个网络记录，打开界面时就是完整的
- */
+private const val CHART_COLUMNS = 9 * SLOT_PITCH - 4
+private const val FLOW_BARS = (CHART_COLUMNS + 1) / ENERGY_BAR_PITCH
+
+/** 维度网络能量通道：存量与收支读数、容量进度、近半分钟趋势与收支柱状图及玩家背包 */
 class EnergyScreen(menu: NetEnergyMenu, inventory: Inventory, title: Component) :
     BdInventoryScreen<NetEnergyMenu>(menu, title) {
     private val icon = ItemIcon.snapshot(ItemStack(BDBlocks.NET_ENERGY_PATHWAY.get()))
     private val playerSlots = menu.playerSlotIds()
     private val text = EnergyText(title.string)
-    private val sides = machineSidesView(menu.be)
+    private val settingsCache = MachineSettingsCache(machineSidesView(menu.be))
 
-    // 图表只在同步来新的一格时重算，每刻读取沿用
     private var chartsSource = EnergyHistory.Bars.EMPTY
     private var charts = Charts(chartsSource)
 
@@ -56,39 +58,27 @@ class EnergyScreen(menu: NetEnergyMenu, inventory: Inventory, title: Component) 
 
     @Composable
     override fun Content(slots: ComposeMenuSlots<NetEnergyMenu>) {
-        val page = rememberPageSelection()
-        val settingsOpen = page.settings
-        BdScreenFrame {
-            BdTabbedWindow(
-                slots.areaModifier(),
-                width = SLOT_WINDOW_WIDTH.dp,
-                header = { BdHeader(icon, text.title, ::requestClose) },
-                tabs = {
-                    BdRailTab(text.title, BdIcons.Main, selected = page.main) { page.open(BdPages.MAIN) }
-                    InjectedTabs(pages, page)
-                },
-                pinned = {
-                    BdRailTab(text.settings, BdIcons.Settings, selected = settingsOpen) { page.open(BdPages.SETTINGS) }
-                },
-            ) {
-                BdMainPage(page.main) {
-                    val stored by gameState { container.energyStored() }
-                    val capacity by gameState { container.energyCapacity() }
-                    val rate by gameState { container.energyRate() }
-                    val charts by gameState { readCharts() }
-                    EnergyReadout(stored, capacity, rate, charts, text)
-                    Spacer(Modifier.height(8.dp))
-                    BdInventorySection(text.inventory, playerSlots, slots)
+        BdMachineWindow(
+            title = text.title,
+            icon = icon,
+            pages = pages,
+            modifier = slots.areaModifier(),
+            settingsLabel = text.settings,
+            settingsContent = { shown ->
+                val settings by gameState { settingsCache.rows(container.machineSettings().snapshot()) }
+                if (settings.firstOrNull()?.section == null) BdSettingsHeading(text.settings)
+                BdMachineSettings(settings, shown) { pick ->
+                    gameThread.post { container.requestSetting(pick.setting, pick.value) }
                 }
-                InjectedPages(pages, page)
-                BdTabPage(settingsOpen) {
-                    val settings by gameState { machineSettingRows(container.machineSettings().snapshot(), sides) }
-                    BdSectionLabel(text.settings)
-                    BdMachineSettings(settings, settingsOpen) { pick ->
-                        gameThread.post { container.requestSetting(pick.setting, pick.value) }
-                    }
-                }
-            }
+            },
+        ) {
+            val stored by gameState { container.energyStored() }
+            val capacity by gameState { container.energyCapacity() }
+            val rate by gameState { container.energyRate() }
+            val charts by gameState { readCharts() }
+            EnergyReadout(stored, capacity, rate, charts, text)
+            Spacer(Modifier.height(6.dp))
+            BdInventorySection(text.inventory, playerSlots, slots)
         }
     }
 }
@@ -96,26 +86,12 @@ class EnergyScreen(menu: NetEnergyMenu, inventory: Inventory, title: Component) 
 private class EnergyText(val title: String) {
     val settings = tr("ui.beyonddimensions.machine.settings")
     val inventory = tr("ui.beyonddimensions.inventory")
-    val network = tr("ui.beyonddimensions.energy.network")
     val unlimited = tr("ui.beyonddimensions.energy.unlimited")
 }
 
-/** 每格的宽度：两列柱子加一列空隙 */
-private const val BAR_PITCH = 3
-
-/** 柱状图内部的宽度：页面内容宽减去两侧各 2 的内边距 */
-private const val CHART_COLUMNS = SLOT_WINDOW_WIDTH - SIDE_RAIL_WIDTH - 2 * PAGE_PADDING_X - 4
-
-/** 柱状图的格数，最旧与最新的一格正好贴住两边；服务端保留的格数不少于这些 */
-private const val FLOW_BARS = (CHART_COLUMNS + 1) / BAR_PITCH
-
-/** 由同步来的各格算出的两张柱状图，只取最新的 [FLOW_BARS] 格；在游戏线程构造 */
 private class Charts(history: EnergyHistory.Bars) {
-    /** 每格平均每刻的收支 */
     val flow: List<Float>
     val peak: String
-
-    /** 每格结束时的存量 */
     val trend: List<Long>
     val range: String
 
@@ -123,172 +99,256 @@ private class Charts(history: EnergyHistory.Bars) {
         val flows = history.flows()
         val stored = history.stored()
         val first = maxOf(0, flows.size - FLOW_BARS)
-        val flow = ArrayList<Float>(flows.size - first)
-        val trend = ArrayList<Long>(flows.size - first)
-        var peak = 0f
+        val flowList = ArrayList<Float>(flows.size - first)
+        val trendList = ArrayList<Long>(flows.size - first)
+        var maxPeak = 0f
         var low = Long.MAX_VALUE
         var high = Long.MIN_VALUE
         for (i in first until flows.size) {
             val rate = flows[i].toFloat() / EnergyHistory.BAR_TICKS
-            flow.add(rate)
-            peak = maxOf(peak, abs(rate))
-            trend.add(stored[i])
+            flowList.add(rate)
+            maxPeak = maxOf(maxPeak, abs(rate))
+            trendList.add(stored[i])
             low = minOf(low, stored[i])
             high = maxOf(high, stored[i])
         }
-        this.flow = flow
-        this.trend = trend
-        this.peak = tr("ui.beyonddimensions.energy.peak", formatRate(peak.toDouble()))
+        this.flow = flowList
+        this.trend = trendList
+        this.peak = tr("ui.beyonddimensions.energy.peak", formatRate(maxPeak.toDouble()))
         this.range =
-            if (trend.isEmpty()) "" else tr("ui.beyonddimensions.energy.range", formatReadout(low), formatReadout(high))
+            if (trendList.isEmpty()) ""
+            else tr("ui.beyonddimensions.energy.range", formatReadout(low), formatReadout(high))
     }
 }
 
-/** 速率的大小：小于 100 时保留一位小数 */
-private fun formatRate(rate: Double): String {
-    val magnitude = abs(rate)
-    return if (magnitude < 100) String.format(Locale.ROOT, "%.1f", magnitude).removeSuffix(".0")
-    else formatReadout(magnitude.roundToLong())
-}
-
-/** 网络能量：存量与速率、容量与已用比例、存量与收支柱状图 */
 @Composable
 private fun EnergyReadout(stored: Long, capacity: Long, rate: Double, charts: Charts, text: EnergyText) {
-    val colors = Bd.colors
+    val colors = OreTheme.colors
+    var chartTab by remember { mutableIntStateOf(0) }
     val limited = capacity != Long.MAX_VALUE
     val capacityLabel =
         tr("ui.beyonddimensions.energy.capacity", if (limited) formatReadout(capacity) else text.unlimited)
-    val usedLabel =
-        if (limited && capacity > 0)
-            tr("ui.beyonddimensions.energy.used", String.format(Locale.ROOT, "%.0f%%", stored * 100.0 / capacity))
-        else null
-    BdSectionLabel(text.network)
+    val usedFraction = if (limited && capacity > 0) (stored.toDouble() / capacity).toFloat().coerceIn(0f, 1f) else null
+    val usedPercent = usedFraction?.let { String.format(Locale.ROOT, "%.0f%%", it * 100f) }
+    val rateColor =
+        when {
+            rate > 0 -> colors[OreColors.success]
+            rate < 0 -> colors[OreColors.danger]
+            else -> colors[OreColors.text]
+        }
+    val rateAccent =
+        when {
+            rate > 0 -> colors[OreColors.success]
+            rate < 0 -> colors[OreColors.danger]
+            else -> colors[OreColors.border]
+        }
+    val storedTitle = tr("ui.beyonddimensions.energy.stored")
+    val rateTitle = tr("ui.beyonddimensions.energy.rate")
+    val tabOptions = listOf(tr("ui.beyonddimensions.energy.tab.trend"), tr("ui.beyonddimensions.energy.tab.flow"))
+    val shortRange =
+        if (charts.trend.isEmpty()) ""
+        else "${formatReadout(charts.trend.min())} - ${formatReadout(charts.trend.max())}"
+    val peakIn = charts.flow.maxOrNull()?.coerceAtLeast(0f) ?: 0f
+    val peakOut = -(charts.flow.minOrNull()?.coerceAtMost(0f) ?: 0f)
+
+    // 顶部并排双 KPI 卡片：左卡总存量 + 容量，右卡实时净速率 + 峰值
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        OreSurface(Modifier.weight(1f).fillMaxHeight(), style = OreSurfaceStyle.Recessed) {
+            Column(
+                Modifier.fillMaxSize()
+                    .drawBehind {
+                        drawRect(colors[OreColors.indicator], Offset.Zero, Size(2.dp.toPx(), size.height))
+                    }
+                    .padding(start = 7.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    OreText(
+                        storedTitle,
+                        Modifier.weight(1f),
+                        color = colors[OreColors.mutedText],
+                        style = OreTheme.typography.caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (usedPercent != null) {
+                        OreText(
+                            usedPercent,
+                            color = colors[OreColors.indicator],
+                            style = OreTheme.typography.caption,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                OreTooltip(formatExact(stored) + " FE", mode = OreTooltipMode.Immediate) {
+                    Row {
+                        OreText(
+                            formatReadout(stored),
+                            Modifier.alignByBaseline(),
+                            color = colors[OreColors.text],
+                            style = OreTheme.typography.headline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        OreText(
+                            "FE",
+                            Modifier.alignByBaseline(),
+                            color = colors[OreColors.mutedText],
+                            style = OreTheme.typography.caption,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (usedFraction != null) {
+                    OreProgressBar(progress = usedFraction, modifier = Modifier.height(3.dp), tone = OreTone.Primary)
+                }
+                OreText(
+                    capacityLabel,
+                    color = colors[OreColors.mutedText],
+                    style = OreTheme.typography.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        OreSurface(Modifier.weight(1f).fillMaxHeight(), style = OreSurfaceStyle.Recessed) {
+            Column(
+                Modifier.fillMaxSize()
+                    .drawBehind {
+                        drawRect(rateAccent, Offset.Zero, Size(2.dp.toPx(), size.height))
+                    }
+                    .padding(start = 7.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                OreText(
+                    rateTitle,
+                    color = colors[OreColors.mutedText],
+                    style = OreTheme.typography.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (rate != 0.0) {
+                        OreIcon(
+                            if (rate > 0) OreGlyph.ArrowUp else OreGlyph.ArrowDown,
+                            Modifier.size(8.dp),
+                            color = rateColor,
+                            shadowColor = Color.Transparent,
+                        )
+                    }
+                    Row {
+                        OreText(
+                            formatRate(rate),
+                            Modifier.alignByBaseline(),
+                            color = rateColor,
+                            style = OreTheme.typography.headline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        OreText(
+                            "FE/t",
+                            Modifier.alignByBaseline(),
+                            color = colors[OreColors.mutedText],
+                            style = OreTheme.typography.caption,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (usedFraction != null) {
+                    Spacer(Modifier.weight(1f))
+                }
+                OreText(
+                    charts.peak,
+                    color = colors[OreColors.mutedText],
+                    style = OreTheme.typography.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
     Spacer(Modifier.height(5.dp))
-    Row(verticalAlignment = Alignment.Bottom) {
-        BdTooltip(formatExact(stored) + " FE") {
-            Row {
-                OreText(
-                    formatReadout(stored),
-                    Modifier.alignByBaseline(),
-                    color = colors[BdColors.text],
-                    style = Bd.title,
-                    maxLines = 1
-                )
-                Spacer(Modifier.width(2.dp))
-                OreText(
-                    "FE",
-                    Modifier.alignByBaseline(),
-                    color = colors[BdColors.faint],
-                    style = Bd.caption,
-                    maxLines = 1
-                )
+    // 单张高挑示波器：左侧切换「储量 / 充放」，右侧展示区间或最大充/放电速率
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        OreSegmentedButton(
+            options = tabOptions,
+            selectedIndex = chartTab,
+            onSelectionChange = { chartTab = it },
+            modifier = Modifier.width(74.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        if (chartTab == 0) {
+            OreText(
+                shortRange,
+                color = colors[OreColors.mutedText],
+                style = OreTheme.typography.caption,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    OreIcon(
+                        OreGlyph.ArrowUp,
+                        Modifier.size(6.dp),
+                        color = colors[OreColors.success],
+                        shadowColor = Color.Transparent,
+                    )
+                    OreText(
+                        formatRate(peakIn.toDouble()),
+                        color = colors[OreColors.mutedText],
+                        style = OreTheme.typography.caption,
+                        maxLines = 1,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    OreIcon(
+                        OreGlyph.ArrowDown,
+                        Modifier.size(6.dp),
+                        color = colors[OreColors.danger],
+                        shadowColor = Color.Transparent,
+                    )
+                    OreText(
+                        formatRate(peakOut.toDouble()),
+                        color = colors[OreColors.mutedText],
+                        style = OreTheme.typography.caption,
+                        maxLines = 1,
+                    )
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
-        val rateColor =
-            when {
-                rate > 0 -> colors[BdColors.online]
-                rate < 0 -> colors[BdColors.danger]
-                else -> colors[BdColors.faint]
-            }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (rate != 0.0) {
-                BdIcon(
-                    if (rate > 0) BdIcons.ArrowUp else BdIcons.ArrowDown,
-                    color = rateColor
-                )
-                Spacer(Modifier.width(2.dp))
-            }
-            OreText(formatRate(rate) + " FE/t", color = rateColor, style = Bd.caption, maxLines = 1)
-        }
-    }
-    Spacer(Modifier.height(1.dp))
-    Row(Modifier.fillMaxWidth()) {
-        OreText(capacityLabel, color = colors[BdColors.faint], style = Bd.caption, maxLines = 1)
-        Spacer(Modifier.weight(1f))
-        if (usedLabel != null) OreText(usedLabel, color = colors[BdColors.faint], style = Bd.caption, maxLines = 1)
-    }
-    Spacer(Modifier.height(4.dp))
-    BdTooltip(charts.range, Modifier.fillMaxWidth(), enabled = charts.trend.isNotEmpty()) {
-        TrendChart(charts.trend, Modifier.fillMaxWidth().height(21.dp))
     }
     Spacer(Modifier.height(3.dp))
-    BdTooltip(charts.peak, Modifier.fillMaxWidth()) { FlowChart(charts.flow, Modifier.fillMaxWidth().height(33.dp)) }
-}
-
-/**
- * 存量柱状图：每格是那时的存量，最新的一格在最右侧，越旧越淡。按这段时间的最低与最高存量缩放，
- * 最低的一格约占四分之一高（存量离零较近时从零算起），网络容量再大也看得出涨落
- */
-@Composable
-private fun TrendChart(values: List<Long>, modifier: Modifier) {
-    val colors = Bd.colors
-    Canvas(modifier.bdInset(colors).padding(2.dp)) {
-        val cell = 1.dp.toPx()
-        val columns = (size.width / cell).toInt()
-        val rows = (size.height / cell).toInt()
-        val high = values.maxOrNull() ?: return@Canvas
-        if (high <= 0L) return@Canvas
-        val low = values.min()
-        // 先在整数里求差，存量极大时换成浮点也不丢掉涨落
-        val range = (high - low).toDouble()
-        val below = minOf(low.toDouble(), range / 3)
-        val span = range + below
-        values.asReversed().forEachIndexed { age, value ->
-            val left = columns - (age + 1) * BAR_PITCH + 1
-            if (left < 0) return@forEachIndexed
-            val height =
-                if (span <= 0.0) rows
-                else (((value - low).toDouble() + below) / span * rows).roundToInt().coerceIn(1, rows)
-            val color = colors[BdColors.accent].copy(alpha = 1f - 0.65f * age / FLOW_BARS)
-            val top = (rows - height) * cell
-            drawRect(color, Offset(left * cell, top), Size((BAR_PITCH - 1) * cell, height * cell))
-            // 柱顶亮一行
-            drawRect(
-                lerp(color, colors[BdColors.text], 0.5f),
-                Offset(left * cell, top),
-                Size((BAR_PITCH - 1) * cell, cell)
-            )
+    if (chartTab == 0) {
+        OreTooltip(
+            charts.range,
+            Modifier.fillMaxWidth(),
+            enabled = charts.trend.isNotEmpty(),
+            mode = OreTooltipMode.Immediate
+        ) {
+            BdEnergyTrendChart(charts.trend, FLOW_BARS, Modifier.fillMaxWidth().height(44.dp))
         }
-    }
-}
-
-/**
- * 收支柱状图：中线以上为流入、以下为流出，按最大值缩放，最新的一格在最右侧，越旧越淡。
- * 两条点线标出峰值的一半
- */
-@Composable
-private fun FlowChart(bars: List<Float>, modifier: Modifier) {
-    val colors = Bd.colors
-    Canvas(modifier.bdInset(colors).padding(2.dp)) {
-        val cell = 1.dp.toPx()
-        val columns = (size.width / cell).toInt()
-        // 中线上下各 half 行
-        val half = ((size.height / cell).toInt() - 1) / 2
-        val middle = half * cell
-        for (x in 0 until columns step 4) {
-            drawRect(colors[BdColors.line], Offset(x * cell, (half - half / 2) * cell), Size(cell, cell))
-            drawRect(colors[BdColors.line], Offset(x * cell, (half + half / 2) * cell), Size(cell, cell))
-        }
-        drawRect(colors[BdColors.lineStrong], Offset(0f, middle), Size(columns * cell, cell))
-        val peak = bars.maxOfOrNull { abs(it) } ?: 0f
-        if (peak == 0f) return@Canvas
-        bars.asReversed().forEachIndexed { age, value ->
-            if (value == 0f) return@forEachIndexed
-            val left = columns - (age + 1) * BAR_PITCH + 1
-            if (left < 0) return@forEachIndexed
-            val rows = (abs(value) / peak * half).toInt().coerceAtLeast(1)
-            val base = if (value > 0) colors[BdColors.online] else colors[BdColors.danger]
-            val color = base.copy(alpha = 1f - 0.65f * age / FLOW_BARS)
-            val top = if (value > 0) middle - rows * cell else middle + cell
-            drawRect(color, Offset(left * cell, top), Size((BAR_PITCH - 1) * cell, rows * cell))
-            // 柱顶亮一行
-            val cap = if (value > 0) top else top + (rows - 1) * cell
-            drawRect(
-                lerp(color, colors[BdColors.text], 0.5f),
-                Offset(left * cell, cap),
-                Size((BAR_PITCH - 1) * cell, cell)
-            )
+    } else {
+        OreTooltip(charts.peak, Modifier.fillMaxWidth(), mode = OreTooltipMode.Immediate) {
+            BdEnergyFlowChart(charts.flow, FLOW_BARS, Modifier.fillMaxWidth().height(44.dp))
         }
     }
 }

@@ -3,17 +3,22 @@ package com.wintercogs.beyonddimensions;
 import com.wintercogs.beyonddimensions.common.menu.widget.StorageSort;
 import com.wintercogs.beyonddimensions.config.ClientConfigRuntime;
 import com.wintercogs.beyonddimensions.config.ServerConfigRuntime;
+import com.wintercogs.beyonddimensions.integration.IntegrationSwitches;
+import com.wintercogs.beyonddimensions.integration.OtherModIds;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 客户端配置存放玩家的界面偏好与状态；服务端配置存放玩法规则，由加载器在玩家进入服务器时同步给客户端。
- * 启动与通用配置暂时没有内容
+ * 启动配置存放联动模块加载开关（需重启游戏生效）；客户端配置存放玩家的界面偏好与状态；
+ * 服务端配置存放玩法规则，由加载器在玩家进入服务器时同步给客户端；通用配置暂时没有内容。
  */
 public class Config
 {
@@ -61,11 +66,54 @@ public class Config
     {
         public final ModConfigSpec spec;
 
+        public final ModConfigSpec.BooleanValue INTEGRATIONS_ENABLE_ALL;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> INTEGRATIONS_DISABLED_MODULES;
+        public final Map<String, ModConfigSpec.BooleanValue> INTEGRATION_MODULES;
+
         public StartUpConfig()
         {
             ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
+            builder.comment(
+                    "联动兼容模块加载开关（改动后需重启游戏生效）。",
+                    "注意：关闭注册了方块、物品或存储类型的联动模块时，联机需双端保持一致，且已有存档中的对应内容将不会被加载。"
+            ).push(IntegrationSwitches.SECTION_INTEGRATIONS);
+
+            INTEGRATIONS_ENABLE_ALL = builder
+                    .comment("总开关：设为 false 后，下次启动游戏将关闭所有联动兼容模块（含配方查看器、饰品栏等工具联动）。")
+                    .gameRestart()
+                    .define(IntegrationSwitches.KEY_ENABLE_ALL, true);
+
+            INTEGRATIONS_DISABLED_MODULES = builder
+                    .comment("额外按 modid 禁用的联动模块列表（可用于关闭第三方附属注册的兼容模块）；填入 \"*\" 等价于关闭全部联动。")
+                    .gameRestart()
+                    .defineListAllowEmpty(
+                            IntegrationSwitches.KEY_DISABLED_MODULES,
+                            List.of(),
+                            () -> "botania",
+                            StartUpConfig::isValidModId
+                    );
+
+            builder.comment("各内置联动模块的独立开关；设为 false 可单独关闭对应模块（依赖它的桥接模块会自动联动关闭）。")
+                    .push(IntegrationSwitches.SECTION_MODULES);
+            Map<String, ModConfigSpec.BooleanValue> moduleSwitches = new LinkedHashMap<>();
+            for (String modId : OtherModIds.ALL_MODULES)
+            {
+                moduleSwitches.put(modId, builder
+                        .gameRestart()
+                        .define(modId, true));
+            }
+            INTEGRATION_MODULES = Collections.unmodifiableMap(moduleSwitches);
+            builder.pop();
+
+            builder.pop();
+
             this.spec = builder.build();
+        }
+
+        private static boolean isValidModId(Object value)
+        {
+            return value instanceof String id && !id.isBlank();
         }
     }
 
@@ -74,6 +122,7 @@ public class Config
         public final ModConfigSpec spec;
 
         public final ModConfigSpec.BooleanValue DISABLE_MULTI_NETWORK_SWITCHING;
+        public final ModConfigSpec.BooleanValue SCREEN_TRANSITIONS;
 
         public final ModConfigSpec.EnumValue<StorageSort> STORAGE_SORT;
         public final ModConfigSpec.BooleanValue STORAGE_USE_SECONDARY_SORT;
@@ -86,6 +135,7 @@ public class Config
         public final ModConfigSpec.BooleanValue STORAGE_KEEP_SEARCH;
         public final ModConfigSpec.ConfigValue<String> STORAGE_SEARCH;
         public final ModConfigSpec.BooleanValue STORAGE_RIGHT_CLICK_MENU;
+        public final ModConfigSpec.BooleanValue STORAGE_DROP_KEY;
         public final ModConfigSpec.ConfigValue<String> STORAGE_WORKBENCH;
         public final ModConfigSpec.BooleanValue STORAGE_WORKBENCH_SHOWN;
 
@@ -102,6 +152,12 @@ public class Config
             DISABLE_MULTI_NETWORK_SWITCHING = builder
                     .comment("是否禁用多网络切换功能")
                     .define("disable_multi_network_switching", false);
+
+            builder.comment("BD 界面外观").push("appearance");
+            SCREEN_TRANSITIONS = builder
+                    .comment("播放 BD 窗口的进场和退场动画；下次打开界面时生效")
+                    .define("screen_transitions", true);
+            builder.pop();
 
             builder.comment("存储界面；在界面中改动时会写回这里").push("storage");
             STORAGE_SORT = builder
@@ -136,7 +192,10 @@ public class Config
                     .define("search", "");
             STORAGE_RIGHT_CLICK_MENU = builder
                     .comment("空手右键存储里的资源时是否打开菜单（取出指定数量、加入分类）；关闭此项则像原版一样取出一半")
-                    .define("right_click_menu", true);
+                    .define("right_click_menu", false);
+            STORAGE_DROP_KEY = builder
+                    .comment("是否允许以丢弃键从存储格丢出物品；使用原版的整组修饰键时丢一组")
+                    .define("drop_key", true);
             STORAGE_WORKBENCH = builder
                     .comment("工作区显示的工作台，在界面中用工作区左上角的下拉框选择")
                     .define("workbench", "beyonddimensions:crafting");
@@ -169,6 +228,7 @@ public class Config
         public void onLoaded()
         {
             ClientConfigRuntime.disableMultiNetworkSwitching = DISABLE_MULTI_NETWORK_SWITCHING.get();
+            ClientConfigRuntime.screenTransitions = SCREEN_TRANSITIONS.get();
 
             ClientConfigRuntime.storageSort = STORAGE_SORT.get();
             ClientConfigRuntime.storageUseSecondarySort = STORAGE_USE_SECONDARY_SORT.get();
@@ -181,6 +241,7 @@ public class Config
             ClientConfigRuntime.storageKeepSearch = STORAGE_KEEP_SEARCH.get();
             ClientConfigRuntime.storageSearch = STORAGE_SEARCH.get();
             ClientConfigRuntime.storageRightClickMenu = STORAGE_RIGHT_CLICK_MENU.get();
+            ClientConfigRuntime.storageDropKey = STORAGE_DROP_KEY.get();
             ClientConfigRuntime.storageWorkbench = STORAGE_WORKBENCH.get();
             ClientConfigRuntime.storageWorkbenchShown = STORAGE_WORKBENCH_SHOWN.get();
 

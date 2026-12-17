@@ -1,10 +1,10 @@
 package com.wintercogs.beyonddimensions.client.init
 
 import com.wintercogs.beyonddimensions.api.ui.storage.StorageWorkbenches
-import com.wintercogs.beyonddimensions.client.ui.storage.AnvilWorkbench
-import com.wintercogs.beyonddimensions.client.ui.storage.CraftingWorkbench
-import com.wintercogs.beyonddimensions.client.ui.storage.SmithingWorkbench
-import com.wintercogs.beyonddimensions.client.ui.storage.StonecutterWorkbench
+import com.wintercogs.beyonddimensions.client.ui.storage.extension.AnvilWorkbench
+import com.wintercogs.beyonddimensions.client.ui.storage.extension.CraftingWorkbench
+import com.wintercogs.beyonddimensions.client.ui.storage.extension.SmithingWorkbench
+import com.wintercogs.beyonddimensions.client.ui.storage.extension.StonecutterWorkbench
 
 /**
  * BD 自带工作台在存储界面工作区里的界面，按下拉框的顺序注册：合成台、铁砧、锻造台、切石机。

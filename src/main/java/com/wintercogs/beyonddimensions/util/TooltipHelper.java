@@ -13,6 +13,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -75,7 +76,8 @@ public final class TooltipHelper
         return observedEpoch;
     }
 
-    @SubscribeEvent
+    // 优先级高于默认的 NORMAL，确保预热在 GuideME 等模组重置每刻悬停状态之前执行
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onClientTick(ClientTickEvent.Post event)
     {
         ensureContext();
@@ -88,11 +90,11 @@ public final class TooltipHelper
             Map.Entry<Key, KeyAmount> next = iterator.next();
             iterator.remove();
             TooltipFlag flag = next.getKey().advanced() ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL;
-            getTooltipLines(next.getValue(), Item.TooltipContext.of(mc.level), flag);
+            getTooltipLines(next.getValue(), Item.TooltipContext.of(mc.level), mc.player, flag);
         }
     }
 
-    public static List<Component> getTooltipLines(KeyAmount stack, Item.TooltipContext context, TooltipFlag flag)
+    public static List<Component> getTooltipLines(KeyAmount stack, Item.TooltipContext context, @Nullable Player currentPlayer, TooltipFlag flag)
     {
         ensureContext();
         Key key = new Key(stack.key(), stack.amount(), flag.isAdvanced());
@@ -104,8 +106,7 @@ public final class TooltipHelper
         List<Component> result;
         try
         {
-            // 搜索索引使用空玩家上下文，避免 GuideME 等监听器改写实际悬停状态。
-            result = List.copyOf(stack.key().getRender().getTooltipLines(stack.key(), stack.amount(), context, null, flag));
+            result = List.copyOf(stack.key().getRender().getTooltipLines(stack.key(), stack.amount(), context, currentPlayer, flag));
         }
         catch (RuntimeException failure)
         {

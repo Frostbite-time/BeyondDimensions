@@ -15,6 +15,8 @@ import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.integration.ModPresence;
+import com.wintercogs.beyonddimensions.integration.OtherModIds;
 import dev.latvian.mods.kubejs.plugin.KubeJSPlugin;
 import dev.latvian.mods.kubejs.script.BindingRegistry;
 import dev.latvian.mods.kubejs.script.ScriptManager;
@@ -26,6 +28,10 @@ public class BD_KubeJSPlugin implements KubeJSPlugin
     @Override
     public void registerBindings(BindingRegistry bindings)
     {
+        if (!ModPresence.isLoaded(OtherModIds.KUBEJS))
+        {
+            return;
+        }
         bindings.add("UnifiedStorage", UnifiedStorage.class);
         // 统一存储规则只在服务端脚本里注册
         if (bindings.type().isServer())
@@ -51,6 +57,10 @@ public class BD_KubeJSPlugin implements KubeJSPlugin
     @Override
     public void beforeScriptsLoaded(ScriptManager manager)
     {
+        if (!ModPresence.isLoaded(OtherModIds.KUBEJS))
+        {
+            return;
+        }
         // 服务端脚本重新执行前移除上次注册的规则
         if (manager.scriptType == ScriptType.SERVER)
             ScriptStorageRules.clear();

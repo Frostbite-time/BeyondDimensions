@@ -5,6 +5,9 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey
 import com.wintercogs.beyonddimensions.client.ui.base.resourceIcon
+import com.wintercogs.beyonddimensions.client.ui.storage.extension.StorageWorkbenchHost
+import com.wintercogs.beyonddimensions.client.ui.storage.extension.sendWorkbenchPreference
+import com.wintercogs.beyonddimensions.client.ui.storage.section.bottomHeight
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import com.wintercogs.beyonddimensions.common.menu.interaction.ResourceContents
 import com.wintercogs.beyonddimensions.common.menu.widget.ClientNetStorage
@@ -43,7 +46,7 @@ data class CategoryEditor(
 /**
  * 存储格子的右键菜单。[serial] 每次打开都不同；[takeable] 是最多能取出的数量，不是物品时为 0
  */
-data class SlotMenu(val serial: Int, val name: String, val takeable: Int, val categories: List<String>)
+data class SlotMenu(val serial: Int, val takeable: Int, val categories: List<String>)
 
 /** 分类停止改动多久后写进文件 */
 private const val SAVE_DELAY_MILLIS = 1000L
@@ -106,6 +109,9 @@ class StorageController(
     val networkName: String
         get() = menu.networkName().string
 
+    internal val networkCustomName: String
+        get() = menu.networkCustomName()
+
     val networkId: Int
         get() = menu.networkId()
 
@@ -155,6 +161,9 @@ class StorageController(
     val uiScale: Int
         get() = ClientConfigRuntime.storageUiScale
 
+    val screenTransitions: Boolean
+        get() = ClientConfigRuntime.screenTransitions
+
     val autoMinRows: Int
         get() = ClientConfigRuntime.storageAutoMinRows
 
@@ -167,6 +176,9 @@ class StorageController(
     /** 空手右键资源时打开菜单，否则取出一半 */
     val rightClickMenu: Boolean
         get() = ClientConfigRuntime.storageRightClickMenu
+
+    val dropKey: Boolean
+        get() = ClientConfigRuntime.storageDropKey
 
     val keepSearch: Boolean
         get() = ClientConfigRuntime.storageKeepSearch
@@ -221,6 +233,12 @@ class StorageController(
         Config.INSTANCE.clientConfig.STORAGE_UI_SCALE.set(clamped)
         Config.INSTANCE.clientConfig.STORAGE_UI_SCALE.save()
         fitViewport()
+    }
+
+    fun setScreenTransitions(enabled: Boolean) {
+        ClientConfigRuntime.screenTransitions = enabled
+        Config.INSTANCE.clientConfig.SCREEN_TRANSITIONS.set(enabled)
+        Config.INSTANCE.clientConfig.SCREEN_TRANSITIONS.save()
     }
 
     /** 自动缩放模式下最差情况尽量保证显示的最少行数（最低 2），会写入配置 */
@@ -358,6 +376,12 @@ class StorageController(
         Config.INSTANCE.clientConfig.STORAGE_RIGHT_CLICK_MENU.save()
     }
 
+    fun setDropKey(enabled: Boolean) {
+        ClientConfigRuntime.storageDropKey = enabled
+        Config.INSTANCE.clientConfig.STORAGE_DROP_KEY.set(enabled)
+        Config.INSTANCE.clientConfig.STORAGE_DROP_KEY.save()
+    }
+
     fun openSwitcher() {
         saveTransferContext()
         PacketDistributor.sendToServer(OpenPrimaryNetSwitcherPacket())
@@ -444,8 +468,9 @@ class StorageController(
     fun openSlotMenu(slotId: Int): Boolean {
         if (!ClientConfigRuntime.storageRightClickMenu) return false
         val resource = (menu.slots.getOrNull(slotId) as? DisorderedStackTypedSlot)?.stack ?: return false
-        if (resource.key().isEmpty) return false
-        menuTarget = MenuTarget(slotId, resource.key(), resource.amount())
+        val key = resource.key()
+        if (key.isEmpty || (key !is ItemStackKey && categories.isEmpty())) return false
+        menuTarget = MenuTarget(slotId, key, resource.amount())
         menuSerial++
         return true
     }
@@ -455,8 +480,13 @@ class StorageController(
         val key = target.key
         // 数量以打开菜单时为准，服务器按实际库存取出
         val takeable =
-            if (key is ItemStackKey) minOf(target.amount, key.copyStack().maxStackSize.toLong()).toInt() else 0
-        return SlotMenu(menuSerial, nameOf(key), takeable, categories.map { it.name })
+            if (key is ItemStackKey) minOf(
+                target.amount,
+                key.vanillaMaxStackSize,
+                Int.MAX_VALUE.toLong()
+            ).toInt() else 0
+        if (takeable <= 0 && categories.isEmpty()) return null
+        return SlotMenu(menuSerial, takeable, categories.map { it.name })
     }
 
     /** 编辑区：编辑的分类与当前打开的分类无关。符合的种数在分类或存储种数变化时重算，否则每秒最多一次 */

@@ -30,10 +30,12 @@ public final class IntegrationManager
         }
         commonBootstrapped = true;
 
+        IntegrationSwitches.logStartupSummary();
+
         ACTIVE_COMMON_MODULES.clear();
         for (ModuleSpec spec : ModuleRegistry.commonModules())
         {
-            if (!ModPresence.isLoaded(spec.modId()))
+            if (!isSpecEnabled(spec))
             {
                 continue;
             }
@@ -62,7 +64,7 @@ public final class IntegrationManager
         ACTIVE_CLIENT_MODULES.clear();
         for (ModuleSpec spec : ModuleRegistry.clientModules())
         {
-            if (!ModPresence.isLoaded(spec.modId()))
+            if (!isSpecEnabled(spec))
             {
                 continue;
             }
@@ -78,6 +80,22 @@ public final class IntegrationManager
         }
 
         modBus.addListener(IntegrationManager::onClientSetup);
+    }
+
+    private static boolean isSpecEnabled(ModuleSpec spec)
+    {
+        if (!ModPresence.isLoaded(spec.modId()))
+        {
+            return false;
+        }
+        for (String required : spec.requires())
+        {
+            if (!ModPresence.isLoaded(required))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void onCommonSetup(FMLCommonSetupEvent event)

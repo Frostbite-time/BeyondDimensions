@@ -1,17 +1,20 @@
 package com.wintercogs.beyonddimensions.api.ui.storage
 
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.client.ui.base.tr
-import com.wintercogs.beyonddimensions.client.ui.kit.BdGlyphButton
-import com.wintercogs.beyonddimensions.client.ui.kit.BdIcons
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.forge.sync.MenuAction
 import dev.compixel.host.GameThread
+import dev.compixel.ui.ore.button.OreButtonStyle
+import dev.compixel.ui.ore.button.OreIconButton
+import dev.compixel.ui.ore.display.OreGlyph
+import dev.compixel.ui.ore.display.OreIcon
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.player.LocalPlayer
@@ -44,12 +47,12 @@ interface StorageWorkbench {
     /** 内容的大小；打开界面时取一次。工作区取所有工作台里最大的宽高，切换时不变大小 */
     fun size(context: StorageWorkbenchContext): StorageWorkbenchSize
 
-    /** 下拉框所在一行右端的按钮，高 11 dp，例如 [WorkbenchClearButtons]；退回方向按钮在它们右边 */
+    /** 下拉框所在一行右端的按钮，高 14 dp，例如 [WorkbenchClearButtons]；退回方向按钮在它们右边 */
     @Composable
     fun Actions(context: StorageWorkbenchContext, scope: StorageWorkbenchScope) {
     }
 
-    /** 工作台的内容，按 [size] 的大小组合；可以直接使用 BD 的界面组件 */
+    /** 工作台的内容，按 [size] 的大小组合；可以直接使用 Ore UI 与 BD 的界面组件 */
     @Composable
     fun Content(context: StorageWorkbenchContext, scope: StorageWorkbenchScope)
 }
@@ -117,7 +120,21 @@ class WorkbenchClearText {
  */
 @Composable
 fun WorkbenchClearButtons(text: WorkbenchClearText, onClear: (toStorage: Boolean) -> Unit) {
-    BdGlyphButton(BdIcons.ToStorage, text.toStorage, { onClear(true) }, size = 11.dp)
+    OreIconButton(
+        contentDescription = text.toStorage,
+        onClick = { onClear(true) },
+        modifier = Modifier.size(14.dp),
+        style = OreButtonStyle.Ghost,
+    ) {
+        OreIcon(OreGlyph.Upload, Modifier.size(8.dp))
+    }
     Spacer(Modifier.width(2.dp))
-    BdGlyphButton(BdIcons.ToInventory, text.toInventory, { onClear(false) }, size = 11.dp)
+    OreIconButton(
+        contentDescription = text.toInventory,
+        onClick = { onClear(false) },
+        modifier = Modifier.size(14.dp),
+        style = OreButtonStyle.Ghost,
+    ) {
+        OreIcon(OreGlyph.Download, Modifier.size(8.dp))
+    }
 }

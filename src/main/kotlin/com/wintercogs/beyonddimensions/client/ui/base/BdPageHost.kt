@@ -3,8 +3,8 @@ package com.wintercogs.beyonddimensions.client.ui.base
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.*
 import com.wintercogs.beyonddimensions.api.ui.page.*
-import com.wintercogs.beyonddimensions.client.ui.kit.BdRailTab
-import com.wintercogs.beyonddimensions.client.ui.kit.BdTabPage
+import com.wintercogs.beyonddimensions.client.ui.component.BdRailTab
+import com.wintercogs.beyonddimensions.client.ui.component.BdTabPage
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.host.GameThread
 import net.minecraft.client.gui.screens.Screen
@@ -32,7 +32,6 @@ fun rememberPageSelection() = remember { BdPageSelection() }
 
 /**
  * 一个界面上由附属模组注入的页：用 [InjectedTabs] 画页签、[InjectedPages] 画页面。
- * 注入页直接共享宿主界面的 `gameState` 与 [gameThread]，无需单独维护状态绑定
  */
 class BdPageHost<M : AbstractContainerMenu>(
     menu: M,
@@ -62,7 +61,13 @@ class BdPageHost<M : AbstractContainerMenu>(
     @Composable
     internal fun Tabs(selection: BdPageSelection) {
         for (page in mounted) {
-            BdRailTab(page.title, page.page.icon, selected = selection.current == page.id) { selection.open(page.id) }
+            BdRailTab(
+                label = page.title,
+                selected = selection.current == page.id,
+                onClick = { selection.open(page.id) },
+            ) {
+                page.page.Icon()
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey
 import com.wintercogs.beyonddimensions.common.menu.BDBaseMenu
 import com.wintercogs.beyonddimensions.common.menu.widget.slot.AbstractStackTypedSlot
 import com.wintercogs.beyonddimensions.common.menu.widget.slot.DisorderedStackTypedSlot
+import com.wintercogs.beyonddimensions.config.ClientConfigRuntime
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.forge.slots.MenuSlotVisual
 import dev.compixel.forge.slots.VanillaMenuSlotAdapter
@@ -120,9 +121,23 @@ class BdSlotAdapter<M : BDBaseMenu>(private val menu: M) : VanillaMenuSlotAdapte
                     heldModifiers(type == ClickType.QUICK_MOVE, first != null),
                 )
             }
-            // 虚拟资源不参与原版的拖动、交换、丢弃与收集
+
+            ClickType.THROW -> dropResource(slotId, slot, button)
+            // 虚拟资源不参与原版的拖动、交换与收集
             else -> {}
         }
+    }
+
+    private fun dropResource(slotId: Int, slot: AbstractStackTypedSlot, button: Int) {
+        if (slot !is DisorderedStackTypedSlot || slot.isFake || !ClientConfigRuntime.storageDropKey ||
+            !menu.carried.isEmpty || button !in 0..1
+        ) return
+        val stack = slot.stack
+        val key = stack.key() as? ItemStackKey ?: return
+        if (stack.isEmpty) return
+        val amount = if (button == 1) minOf(stack.amount(), key.vanillaMaxStackSize) else 1L
+        val modifiers = SlotClick.DROP or if (button == 1) SlotClick.CTRL else 0
+        menu.commands().click(slotId, KeyAmount(key, amount), SlotClick.NO_BUTTON, modifiers)
     }
 
     /**

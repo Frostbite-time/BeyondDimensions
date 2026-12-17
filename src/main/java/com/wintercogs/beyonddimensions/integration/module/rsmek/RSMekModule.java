@@ -12,7 +12,7 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
 import java.util.Optional;
 
-@BDIntegrationModule(modId = OtherModIds.RS_MEK_INTEGRATION)
+@BDIntegrationModule(modId = OtherModIds.RS_MEK_INTEGRATION, requires = {OtherModIds.REFINED_STORAGE, OtherModIds.MEKANISM})
 public class RSMekModule implements IIntegrationModule
 {
     @Override

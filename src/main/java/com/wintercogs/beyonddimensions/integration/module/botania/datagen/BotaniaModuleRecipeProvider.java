@@ -31,7 +31,10 @@ public class BotaniaModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(RecipeOutput recipeOutput, HolderLookup.@NotNull Provider holderLookup)
     {
-        RecipeOutput compatOutput = recipeOutput.withConditions(modLoaded(OtherModIds.BOTANIA));
+        RecipeOutput compatOutput = recipeOutput.withConditions(
+                modLoaded(OtherModIds.BOTANIA),
+                itemExists(BotaniaModuleBlocks.MANA_POOL_PATHWAY.getId())
+        );
 
         super.buildRecipes(compatOutput, holderLookup);
 
