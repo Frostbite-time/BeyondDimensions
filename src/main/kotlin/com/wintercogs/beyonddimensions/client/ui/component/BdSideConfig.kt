@@ -1,25 +1,33 @@
-package com.wintercogs.beyonddimensions.client.ui.base
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package com.wintercogs.beyonddimensions.client.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.wintercogs.beyonddimensions.api.machine.SettingEditor
 import com.wintercogs.beyonddimensions.api.registry.BDRegistries
-import com.wintercogs.beyonddimensions.client.ui.kit.BdTooltip
-import com.wintercogs.beyonddimensions.client.ui.theme.Bd
-import com.wintercogs.beyonddimensions.client.ui.theme.BdColors
+import com.wintercogs.beyonddimensions.client.ui.base.tr
+import com.wintercogs.beyonddimensions.client.ui.theme.BdPalette
 import com.wintercogs.beyonddimensions.common.block.orientation.FacingRule
 import com.wintercogs.beyonddimensions.common.machine.MachineSides
 import com.wintercogs.beyonddimensions.common.machine.RelativeSide
@@ -27,8 +35,15 @@ import com.wintercogs.beyonddimensions.common.machine.setting.SideMode
 import com.wintercogs.beyonddimensions.common.menu.machine.MachineSettingsSync
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.forge.item.MinecraftItemIcon
-import dev.compixel.ui.LocalUiFeedback
 import dev.compixel.ui.ore.display.OreText
+import dev.compixel.ui.ore.layout.OreSurface
+import dev.compixel.ui.ore.layout.OreSurfaceStyle
+import dev.compixel.ui.ore.overlay.OreTooltip
+import dev.compixel.ui.ore.overlay.OreTooltipMode
+import dev.compixel.ui.ore.theme.OreColors
+import dev.compixel.ui.ore.theme.OreSounds
+import dev.compixel.ui.ore.theme.OreTheme
+import dev.compixel.ui.theme.LocalSoundPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.resources.ResourceLocation
@@ -39,34 +54,37 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.entity.BlockEntity
 import java.util.*
 
-/** 面配置里的一面：在展开图里的格子、名称、可选与当前的模式，以及相邻的方块 */
+@Immutable
 data class SideFace(
     val setting: ResourceLocation,
     val column: Int,
     val row: Int,
-    /** 面的名称，有相邻方块时带上它的名字 */
     val title: String,
     val options: List<SideMode>,
-    /** 当前模式在 [options] 里的下标 */
     val selected: Int,
     val enabled: Boolean,
     val neighbor: ItemIcon?,
 )
 
-/** 设置页上的面配置：六个面与各模式的名称 */
+@Immutable
 data class SidesState(val faces: List<SideFace>, val modes: Map<SideMode, String>)
 
-/**
- * 生成设置页上的面配置，在游戏线程使用。展开图以方块的朝向为准：正中是正面，左右是站在正面前看过去的左右，
- * 左下角是背面，上下是顶面与底面。相邻方块变了才重新取图标
- */
+/** 生成设置页上的面配置（游戏线程）；相邻方块不变时沿用已有图标 */
 class MachineSidesView(private val level: Level, private val pos: BlockPos) {
     private val neighbors = EnumMap<Direction, Neighbor>(Direction::class.java)
     private val title = tr("ui.beyonddimensions.side.title")
 
     private class Neighbor(val block: Block, val icon: ItemIcon?, val name: String?)
 
-    /** 设置页上面配置的一行，代替六个面各自的行；机器类型没有面配置时为 null */
+    /** 快速计算自身朝向与六个相邻方块的签名，供设置缓存判断是否需要重建 */
+    fun neighborSignature(): Int {
+        var h = FacingRule.orientation(level.getBlockState(pos)).hashCode()
+        for (dir in Direction.entries) {
+            h = 31 * h + System.identityHashCode(level.getBlockState(pos.relative(dir)).block)
+        }
+        return h
+    }
+
     fun row(snapshot: MachineSettingsSync.Snapshot): MachineSettingRow? {
         val type = snapshot.machineType() ?: return null
         if (!MachineSides.hasSides(type)) return null
@@ -105,7 +123,6 @@ class MachineSidesView(private val level: Level, private val pos: BlockPos) {
     }
 }
 
-/** 展开图里各面的格子：正面居中，背面在左下角 */
 private val LAYOUT =
     listOf(
         Triple(RelativeSide.TOP, 1, 0),
@@ -116,50 +133,57 @@ private val LAYOUT =
         Triple(RelativeSide.BOTTOM, 1, 2),
     )
 
-/** 方块机器的面配置视图；方块实体不在世界里时为 null，例如动态结构里的接口 */
 fun machineSidesView(be: BlockEntity?): MachineSidesView? = be?.level?.let { MachineSidesView(it, be.blockPos) }
 
-/** 展开图里一格的边长与格间距 */
 private const val CELL = 20
 private const val CELL_GAP = 2
 
-/** 设置页上的面配置：标题下是六个面排成的展开方块，左键换到下一种模式、右键换到上一种；再下面是图例 */
+/** 六面展开配置图：左键顺时针切换模式，右键逆时针切换 */
 @Composable
 fun BdMachineSides(title: String, state: SidesState, shown: Boolean, onPick: (MachineSettingPick) -> Unit) {
-    val colors = Bd.colors
-    Column(Modifier.fillMaxWidth()) {
-        OreText(title, color = colors[BdColors.text], maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.size((3 * CELL + 2 * CELL_GAP).dp, (3 * CELL + 2 * CELL_GAP).dp)) {
-                for (face in state.faces) key(face.setting) {
-                    FaceCell(
-                        face,
-                        state.modes,
-                        shown,
-                        onPick,
-                        Modifier.offset((face.column * (CELL + CELL_GAP)).dp, (face.row * (CELL + CELL_GAP)).dp),
-                    )
+    val colors = OreTheme.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OreText(title, style = OreTheme.typography.body, color = colors[OreColors.text], maxLines = 1)
+        OreSurface(Modifier.fillMaxWidth(), style = OreSurfaceStyle.Recessed) {
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(Modifier.size((3 * CELL + 2 * CELL_GAP).dp)) {
+                    for (face in state.faces) {
+                        key(face.setting) {
+                            FaceCell(
+                                face,
+                                state.modes,
+                                shown,
+                                onPick,
+                                Modifier.offset(
+                                    (face.column * (CELL + CELL_GAP)).dp,
+                                    (face.row * (CELL + CELL_GAP)).dp
+                                ),
+                            )
+                        }
+                    }
                 }
+                SideLegend(state.modes)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Legend(state.modes)
     }
 }
 
-/** 输入、输出与双向各有配色；禁用的面与普通的格子一样 */
 @Composable
-private fun sideColor(mode: SideMode?): Color? =
-    when (mode) {
-        SideMode.INPUT -> Bd.colors[BdColors.sideInput]
-        SideMode.OUTPUT -> Bd.colors[BdColors.sideOutput]
-        SideMode.BOTH -> Bd.colors[BdColors.sideBoth]
+private fun sideColor(mode: SideMode?): Color? {
+    val colors = OreTheme.colors
+    return when (mode) {
+        SideMode.INPUT -> BdPalette.sideInput(colors)
+        SideMode.OUTPUT -> BdPalette.sideOutput(colors)
+        SideMode.BOTH -> BdPalette.sideBoth(colors)
         SideMode.NONE,
         null -> null
     }
+}
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun FaceCell(
     face: SideFace,
@@ -168,31 +192,68 @@ private fun FaceCell(
     onPick: (MachineSettingPick) -> Unit,
     modifier: Modifier,
 ) {
-    val colors = Bd.colors
-    val feedback = LocalUiFeedback.current
+    val colors = OreTheme.colors
+    val soundPlayer = LocalSoundPlayer.current
+    val toggleSound = OreTheme.sounds[OreSounds.toggle]
     val mode = face.options.getOrNull(face.selected)
     val tint = sideColor(mode)
     val enabled = shown && face.enabled && face.options.isNotEmpty()
     var hovered by remember { mutableStateOf(false) }
-    // 悬停时整圈边框更醒目：禁用的面换成醒目细线，其他面的颜色向文字色靠近，深色配色里就是变亮
+    val focusManager = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    fun pick(step: Int) {
+        if (!enabled) return
+        onPick(MachineSettingPick(face.setting, (face.selected + step).mod(face.options.size).toLong()))
+        soundPlayer.play(toggleSound)
+    }
+
     val edge =
         when {
-            !hovered || !enabled -> tint ?: colors[BdColors.line]
-            tint == null -> colors[BdColors.lineStrong]
-            else -> lerp(tint, colors[BdColors.text], .4f)
+            !hovered || !enabled -> tint ?: colors[OreColors.border]
+            tint == null -> colors[OreColors.indicator]
+            else -> lerp(tint, colors[OreColors.text], 0.4f)
         }
-    BdTooltip(
-        {
-            OreText(face.title, color = colors[BdColors.text], style = Bd.caption)
-            mode?.let(modes::get)?.let { OreText(it, color = tint ?: colors[BdColors.text], style = Bd.caption) }
+    val fill =
+        when {
+            tint != null -> tint.copy(alpha = if (hovered && enabled) 0.28f else 0.18f)
+            hovered && enabled -> colors[OreColors.hovered]
+            else -> colors[OreColors.raised]
+        }
+
+    OreTooltip(
+        tooltip = {
+            OreText(face.title, style = OreTheme.typography.caption, color = colors[OreColors.text])
+            mode?.let(modes::get)?.let {
+                SideLabel(tint, it, colors[OreColors.text])
+            }
         },
-        modifier,
+        modifier = modifier,
+        mode = OreTooltipMode.Immediate,
     ) {
         Box(
             Modifier.size(CELL.dp)
                 .alpha(if (face.enabled) 1f else 0.55f)
-                .background(tint?.copy(alpha = 0.18f) ?: colors[BdColors.surface])
+                .background(fill)
                 .border(1.dp, edge)
+                .drawBehind {
+                    // 焦点环画在单元外侧的留隙中，不覆盖表示面模式的色边。
+                    if (focused && enabled) {
+                        val width = 1.dp.toPx()
+                        drawRect(
+                            colors[OreColors.focus],
+                            topLeft = Offset(-width / 2, -width / 2),
+                            size = Size(size.width + width, size.height + width),
+                            style = Stroke(width),
+                        )
+                    }
+                }
+                .onFocusChanged { focused = it.isFocused }
+                .onKeyEvent {
+                    if (it.key != Key.Enter && it.key != Key.NumPadEnter && it.key != Key.Spacebar) return@onKeyEvent false
+                    if (it.type == KeyEventType.KeyUp) pick(if (it.isShiftPressed) -1 else 1)
+                    true
+                }
+                .focusable(enabled)
                 .onPointerEvent(PointerEventType.Enter) { hovered = true }
                 .onPointerEvent(PointerEventType.Exit) { hovered = false }
                 .onPointerEvent(PointerEventType.Press) {
@@ -203,8 +264,8 @@ private fun FaceCell(
                             it.buttons.isSecondaryPressed -> -1
                             else -> return@onPointerEvent
                         }
-                    onPick(MachineSettingPick(face.setting, (face.selected + step).mod(face.options.size).toLong()))
-                    feedback.activate()
+                    focusManager.clearFocus()
+                    pick(step)
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -213,27 +274,31 @@ private fun FaceCell(
     }
 }
 
-/** 图例：每种模式一个与格子同样配色的小方块，一行放不下时折行 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Legend(modes: Map<SideMode, String>) {
-    val colors = Bd.colors
+fun SideLegend(modes: Map<SideMode, String>) {
+    val colors = OreTheme.colors
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for ((mode, label) in modes) {
-            val tint = sideColor(mode)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(6.dp)
-                        .background(tint?.copy(alpha = 0.18f) ?: colors[BdColors.surface])
-                        .border(1.dp, tint ?: colors[BdColors.lineStrong])
-                )
-                Spacer(Modifier.width(3.dp))
-                OreText(label, color = colors[BdColors.muted], style = Bd.caption, maxLines = 1)
-            }
+            SideLabel(sideColor(mode), label, colors[OreColors.mutedText])
         }
+    }
+}
+
+/** 色样表示模式，文字不直接使用可能与气泡底色接近的自定义模式色。 */
+@Composable
+private fun SideLabel(tint: Color?, label: String, ink: Color) {
+    val colors = OreTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(
+            Modifier.size(6.dp)
+                .background(tint?.copy(alpha = 0.22f) ?: colors[OreColors.raised])
+                .border(1.dp, tint ?: colors[OreColors.border])
+        )
+        OreText(label, style = OreTheme.typography.caption, color = ink, maxLines = 1)
     }
 }

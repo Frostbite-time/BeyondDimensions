@@ -29,7 +29,11 @@ public class ArsModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(Consumer<FinishedRecipe> recipeOutput)
     {
-        var compatOut = withConditions(recipeOutput, modLoaded(OtherModIds.ARS_NOUVEAU));
+        var compatOut = withConditions(
+                recipeOutput,
+                modLoaded(OtherModIds.ARS_NOUVEAU),
+                itemExists(ArsModuleBlocks.ARS_SOURCE_PATHWAY.getId())
+        );
 
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ArsModuleBlocks.ARS_SOURCE_PATHWAY.get())
                 .pattern("ABA")

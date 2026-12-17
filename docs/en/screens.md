@@ -174,7 +174,7 @@ click:
 | --- | --- |
 | `menu()`, `player()`, `slot()` | Where the click happened |
 | `kind()` | `STORAGE` (the network grid), `ORDERED` (a slot of a machine's storage), `FLAG` (a filter slot) or `VANILLA` |
-| `isLeft()`, `isRight()`, `isMiddle()`, `shift()`, `ctrl()`, `alt()`, `space()`, `doubleClick()` | The button and the keys held |
+| `isLeft()`, `isRight()`, `isMiddle()`, `shift()`, `ctrl()`, `alt()`, `space()`, `doubleClick()`, `drop()` | The button, drop action and keys held |
 | `clicked()` | The clicked resource and the amount the server holds |
 | `carried()`, `setCarried(stack)` | The stack on the cursor |
 | `insert(key, amount, simulate)`, `extract(key, amount, simulate)` | Store in or take from the clicked storage |

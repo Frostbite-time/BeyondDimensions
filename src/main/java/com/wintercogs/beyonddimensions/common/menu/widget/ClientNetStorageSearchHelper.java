@@ -482,6 +482,7 @@ public class ClientNetStorageSearchHelper
 
             List<Component> tooltips = TooltipHelper.getTooltipLines(
                     keyAmount,
+                    player,
                     mc.options.advancedItemTooltips ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL
             );
 

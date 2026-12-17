@@ -26,6 +26,7 @@ import com.wintercogs.beyonddimensions.util.BDMath;
 import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import com.wintercogs.beyonddimensions.util.XpUtil;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -52,7 +53,7 @@ public final class BuiltinSlotInteractions
      */
     public static void register()
     {
-        add("flag_clear", c -> c.kind() == Kind.FLAG && !c.clicked().isEmpty(), BuiltinSlotInteractions::clearFlag);
+        add("flag_clear", c -> !c.drop() && c.kind() == Kind.FLAG && !c.clicked().isEmpty(), BuiltinSlotInteractions::clearFlag);
         add("flag_contents", c -> c.kind() == Kind.FLAG && c.clicked().isEmpty() && !c.carried().isEmpty() && c.isRight(),
                 BuiltinSlotInteractions::flagContents);
         add("flag_item", c -> c.kind() == Kind.FLAG && c.clicked().isEmpty() && !c.carried().isEmpty() && c.isLeft(),
@@ -86,6 +87,9 @@ public final class BuiltinSlotInteractions
                 BuiltinSlotInteractions::quickMoveSameVanilla);
         add("quick_move_same_ordered", c -> c.shift() && c.doubleClick() && c.isLeft() && c.kind() == Kind.ORDERED,
                 BuiltinSlotInteractions::quickMoveSameOrdered);
+        add("drop", c -> c.drop() && c.kind() == Kind.STORAGE && c.carried().isEmpty()
+                        && !c.clicked().isEmpty() && c.clicked().key() instanceof ItemStackKey && c.slot().mayPickup(c.player()),
+                BuiltinSlotInteractions::drop);
         add("take", c -> click(c) && c.carried().isEmpty() && (c.isLeft() || c.isRight())
                         && c.clicked().key() instanceof ItemStackKey && c.slot().mayPickup(c.player()),
                 BuiltinSlotInteractions::take);
@@ -97,11 +101,11 @@ public final class BuiltinSlotInteractions
                         && (c.kind() == Kind.STORAGE || c.clicked().isEmpty())
                         && c.slot().mayPlace(c.carried()),
                 BuiltinSlotInteractions::insertCarried);
-        add("quick_move", c -> c.isResource() && c.shift() && !c.clicked().isEmpty(), BuiltinSlotInteractions::quickMove);
-        add("craft_stack", c -> c.shift() && isCraftResult(c), BuiltinSlotInteractions::craftStack);
+        add("quick_move", c -> !c.drop() && c.isResource() && c.shift() && !c.clicked().isEmpty(), BuiltinSlotInteractions::quickMove);
+        add("craft_stack", c -> !c.drop() && c.shift() && isCraftResult(c), BuiltinSlotInteractions::craftStack);
         // Shift 点其余工作台（铁砧、锻造台）的产物：像原版一样连续取出
-        add("workstation_result", c -> c.shift() && isWorkstationResult(c), BuiltinSlotInteractions::takeResults);
-        add("quick_move_vanilla", c -> c.kind() == Kind.VANILLA && c.shift(), BuiltinSlotInteractions::quickMoveVanilla);
+        add("workstation_result", c -> !c.drop() && c.shift() && isWorkstationResult(c), BuiltinSlotInteractions::takeResults);
+        add("quick_move_vanilla", c -> !c.drop() && c.kind() == Kind.VANILLA && c.shift(), BuiltinSlotInteractions::quickMoveVanilla);
     }
 
     private interface Rule
@@ -132,10 +136,10 @@ public final class BuiltinSlotInteractions
         }, SlotInteractions.last());
     }
 
-    // 资源槽上不按 Shift 的点击
+    // 资源槽上不按 Shift 的普通点击
     private static boolean click(SlotClick c)
     {
-        return c.isResource() && !c.shift();
+        return c.isResource() && !c.shift() && !c.drop();
     }
 
     // 在资源槽上拿着未列入黑名单的物品；它能不能当容器用，由装入与排出各自判断
@@ -349,14 +353,33 @@ public final class BuiltinSlotInteractions
         return ResourceContents.wrapper(stack, typeId, capability);
     }
 
-    // —— 取出、存入、交换 ——
+    // —— 丢弃、取出、存入、交换 ——
+
+    // 丢弃键：从存储格丢出一个，按住 Ctrl 丢出一组；最多一个原版堆叠
+    private static boolean drop(SlotClick c)
+    {
+        ItemStackKey key = (ItemStackKey) c.clicked().key();
+        long limit = c.ctrl() ? key.getVanillaMaxStackSize() : 1;
+        KeyAmount taken = c.extract(key, limit, false);
+        if (taken.isEmpty())
+            return true;
+        ItemEntity dropped = c.player().drop(key.copyStackWithCount(taken.amount()), true);
+        if (dropped == null || !dropped.isAddedToWorld())
+        {
+            // 投掷被取消时归还实际取出的物品，不把手上物品当作暂存
+            KeyAmount remaining = c.insert(key, taken.amount(), false);
+            if (!remaining.isEmpty())
+                c.player().getInventory().placeItemBackInInventory(key.copyStackWithCount(remaining.amount()));
+        }
+        return true;
+    }
 
     // 左键一组，右键一半，右键菜单指定数量；最多一个原版堆叠
     private static boolean take(SlotClick c)
     {
         ItemStackKey key = (ItemStackKey) c.clicked().key();
         int stack = BDMath.clampLongToInt(Math.min(c.clicked().amount(), key.getVanillaMaxStackSize()));
-        int amount = c.requested() > 0 ? (int) Math.min(c.requested(), stack) : c.isLeft() ? stack : (stack + 1) / 2;
+        int amount = c.requested() > 0 ? (int) Math.min(c.requested(), stack) : c.isLeft() ? stack : stack / 2 + (stack & 1);
         KeyAmount taken = c.extract(key, amount, false);
         if (!taken.isEmpty() && taken.toStack() instanceof ItemStack item)
             c.setCarried(item);

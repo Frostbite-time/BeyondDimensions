@@ -12,7 +12,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 
 import java.util.Optional;
 
-@BDIntegrationModule(modId = OtherModIds.APPBOT)
+@BDIntegrationModule(modId = OtherModIds.APPBOT, requires = {OtherModIds.AE2, OtherModIds.BOTANIA})
 public class AppBotaniaModule implements IIntegrationModule
 {
     @Override

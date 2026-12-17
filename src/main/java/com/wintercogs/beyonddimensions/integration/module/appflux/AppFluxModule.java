@@ -13,7 +13,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 
 import java.util.Optional;
 
-@BDIntegrationModule(modId = OtherModIds.APPFLUX)
+@BDIntegrationModule(modId = OtherModIds.APPFLUX, requires = {OtherModIds.AE2})
 public class AppFluxModule implements IIntegrationModule
 {
     @Override

@@ -6,6 +6,10 @@
         {
           "type": "forge:mod_loaded",
           "modid": "refinedstorage"
+        },
+        {
+          "type": "forge:item_exists",
+          "item": "beyonddimensions:rs_net_pathway"
         }
       ],
       "recipe": {

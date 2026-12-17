@@ -1,4 +1,4 @@
-![Beyond Dimensions blocks standing in a meadow](https://raw.githubusercontent.com/Frostbite-time/BeyondDimensions/1.21.1/docs/images/blocks.png)
+![Beyond Dimensions machines under cherry trees](https://raw.githubusercontent.com/Frostbite-time/BeyondDimensions/1.21.1/docs/images/blocks.png)
 
 # Beyond Dimensions
 
@@ -59,9 +59,9 @@ Each network has an owner, managers and members. Bind a **Member Connector** or 
 
 ### Color schemes
 
-![The same terminal in the Beyond Dimensions Casing, Glass, Vanilla and Brass color schemes](https://raw.githubusercontent.com/Frostbite-time/BeyondDimensions/1.21.1/docs/images/en/schemes.png)
+![The terminal in Beyond Dimensions Casing, Dark and Light](https://raw.githubusercontent.com/Frostbite-time/BeyondDimensions/1.21.1/docs/images/en/schemes.png)
 
-Choose from four color schemes (Beyond Dimensions Casing, Glass, Vanilla and Brass), or change any color in the in-game editor, which opens from the palette button on each window. Resource packs can add schemes of their own.
+The default scheme is Beyond Dimensions Casing. Use the palette button in the top right of the window to switch to Dark or Light, or to adjust individual colors. Resource packs can add more schemes.
 
 ## Getting started
 

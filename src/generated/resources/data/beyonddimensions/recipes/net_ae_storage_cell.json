@@ -6,6 +6,10 @@
         {
           "type": "forge:mod_loaded",
           "modid": "ae2"
+        },
+        {
+          "type": "forge:item_exists",
+          "item": "beyonddimensions:net_ae_storage_cell"
         }
       ],
       "recipe": {

@@ -31,7 +31,11 @@ public class RSModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(Consumer<FinishedRecipe> recipeOutput)
     {
-        var compatOut = withConditions(recipeOutput, modLoaded(OtherModIds.REFINED_STORAGE));
+        var compatOut = withConditions(
+                recipeOutput,
+                modLoaded(OtherModIds.REFINED_STORAGE),
+                itemExists(RSModuleBlocks.RS_NET_PATHWAY.getId())
+        );
 
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, RSModuleBlocks.RS_NET_PATHWAY.get())
                 .pattern("ABA")

@@ -20,7 +20,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 
 import java.util.Optional;
 
-@BDIntegrationModule(modId = OtherModIds.APPMEK)
+@BDIntegrationModule(modId = OtherModIds.APPMEK, requires = {OtherModIds.AE2, OtherModIds.MEKANISM})
 public class AppMekModule implements IIntegrationModule
 {
     @Override

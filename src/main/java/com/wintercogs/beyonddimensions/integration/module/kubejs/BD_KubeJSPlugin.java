@@ -15,6 +15,8 @@ import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.wintercogs.beyonddimensions.integration.ModPresence;
+import com.wintercogs.beyonddimensions.integration.OtherModIds;
 import dev.latvian.mods.kubejs.KubeJSPlugin;
 import dev.latvian.mods.kubejs.script.BindingsEvent;
 
@@ -24,6 +26,10 @@ public class BD_KubeJSPlugin extends KubeJSPlugin
     @Override
     public void registerBindings(BindingsEvent bindings)
     {
+        if (!ModPresence.isLoaded(OtherModIds.KUBEJS))
+        {
+            return;
+        }
         bindings.add("UnifiedStorage", UnifiedStorage.class);
         // 统一存储规则只在服务端脚本里注册
         if (bindings.getType().isServer())

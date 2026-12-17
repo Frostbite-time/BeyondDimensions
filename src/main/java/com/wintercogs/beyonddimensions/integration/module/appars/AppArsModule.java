@@ -12,7 +12,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 
 import java.util.Optional;
 
-@BDIntegrationModule(modId = OtherModIds.ARS_ENG)
+@BDIntegrationModule(modId = OtherModIds.ARS_ENG, requires = {OtherModIds.AE2, OtherModIds.ARS_NOUVEAU})
 public class AppArsModule implements IIntegrationModule
 {
     @Override

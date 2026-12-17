@@ -30,7 +30,11 @@ public class AE2ModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(@NotNull Consumer<FinishedRecipe> recipeOutput)
     {
-        var compatOut = withConditions(recipeOutput, modLoaded(OtherModIds.AE2));
+        var compatOut = withConditions(
+                recipeOutput,
+                modLoaded(OtherModIds.AE2),
+                itemExists(AE2ModuleItems.NET_AE_STORAGE_CELL.getId())
+        );
 
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, AE2ModuleItems.NET_AE_STORAGE_CELL.get())
                 .pattern("ABA")

@@ -96,7 +96,38 @@ public final class ModuleRegistry
 
         // 扫描数据里只有写出来的注解值，没写 versionRange 时不限版本
         String versionRange = annotationData.annotationData().get("versionRange") instanceof String range ? range : "";
-        return new ModuleSpec(modId, versionRange, annotationData.clazz().getClassName());
+        List<String> requires = parseRequires(annotationData.annotationData().get("requires"));
+        return new ModuleSpec(modId, versionRange, requires, annotationData.clazz().getClassName());
+    }
+
+    private static List<String> parseRequires(@Nullable Object rawRequires)
+    {
+        if (rawRequires == null)
+        {
+            return List.of();
+        }
+        List<String> result = new ArrayList<>();
+        if (rawRequires instanceof List<?> list)
+        {
+            for (Object item : list)
+            {
+                if (item instanceof String s && !s.isBlank())
+                {
+                    result.add(s);
+                }
+            }
+        }
+        else if (rawRequires instanceof String[] array)
+        {
+            for (String s : array)
+            {
+                if (s != null && !s.isBlank())
+                {
+                    result.add(s);
+                }
+            }
+        }
+        return List.copyOf(result);
     }
 
     private static List<ModuleSpec> deduplicateByClassName(List<ModuleSpec> modules)

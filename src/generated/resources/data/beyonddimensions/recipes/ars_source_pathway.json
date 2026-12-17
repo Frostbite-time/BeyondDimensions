@@ -6,6 +6,10 @@
         {
           "type": "forge:mod_loaded",
           "modid": "ars_nouveau"
+        },
+        {
+          "type": "forge:item_exists",
+          "item": "beyonddimensions:ars_source_pathway"
         }
       ],
       "recipe": {

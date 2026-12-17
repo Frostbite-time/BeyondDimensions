@@ -2,7 +2,6 @@ package com.wintercogs.beyonddimensions.api.ui.page
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
-import com.wintercogs.beyonddimensions.client.ui.kit.BdPixelIcon
 import dev.compixel.forge.slots.ComposeMenuSlots
 import dev.compixel.forge.sync.MenuAction
 import dev.compixel.forge.sync.MenuSync
@@ -24,8 +23,9 @@ import net.minecraft.world.inventory.AbstractContainerMenu
  * @param M 页面所在界面的菜单类型，注册给父类的页面也出现在子类菜单的界面上
  */
 interface BdPage<M : AbstractContainerMenu> {
-    /** 竖条上的图标，一格一个界面像素，10×10 与 BD 自己的页签一致，例如 `BdIcons.Settings` 或自己画的 [BdPixelIcon] */
-    val icon: BdPixelIcon
+    /** 侧边导航栏上的图标，可以直接使用 `OreIcon(OreGlyph.*)`、`OreIcon(OrePixelArt(...))` 或自定义 SVG 路径 */
+    @Composable
+    fun Icon()
 
     /** 页签的悬停提示；打开界面时取一次 */
     fun title(context: BdPageContext<M>): Component
@@ -36,7 +36,7 @@ interface BdPage<M : AbstractContainerMenu> {
     /** 这一页的大小，默认与主页面一样大；打开界面时取一次 */
     fun size(context: BdPageContext<M>): BdPageSize = BdPageSize.Main
 
-    /** 页面内容；可以直接使用 BD 的界面组件，通过 `gameState` 读取游戏数据、通过 [BdPageScope.gameThread] 提交操作 */
+    /** 页面内容；可以直接使用 Ore UI 与 BD 的界面组件，通过 `gameState` 读取游戏数据、通过 [BdPageScope.gameThread] 提交操作 */
     @Composable
     fun ColumnScope.Content(context: BdPageContext<M>, scope: BdPageScope)
 }

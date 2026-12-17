@@ -29,7 +29,11 @@ public class BotaniaModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(Consumer<FinishedRecipe> recipeOutput)
     {
-        var compatOut = withConditions(recipeOutput, modLoaded(OtherModIds.BOTANIA));
+        var compatOut = withConditions(
+                recipeOutput,
+                modLoaded(OtherModIds.BOTANIA),
+                itemExists(BotaniaModuleBlocks.MANA_POOL_PATHWAY.getId())
+        );
 
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, BotaniaModuleBlocks.MANA_POOL_PATHWAY.get())
                 .pattern("ABA")

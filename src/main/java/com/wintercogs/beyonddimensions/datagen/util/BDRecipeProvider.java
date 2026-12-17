@@ -3,6 +3,7 @@ package com.wintercogs.beyonddimensions.datagen.util;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.data.recipes.RecipeProvider;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.crafting.ConditionalRecipe;
 import net.minecraftforge.common.crafting.conditions.ICondition;
 import net.minecraftforge.common.crafting.conditions.IConditionBuilder;
@@ -19,6 +20,11 @@ public abstract class BDRecipeProvider extends RecipeProvider implements ICondit
 
     @Override
     public abstract @NotNull String getName();
+
+    protected ICondition itemExists(ResourceLocation id)
+    {
+        return itemExists(id.getNamespace(), id.getPath());
+    }
 
     protected static Consumer<FinishedRecipe> withConditions(Consumer<FinishedRecipe> consumer, ICondition... conditions)
     {

@@ -6,6 +6,10 @@
         {
           "type": "forge:mod_loaded",
           "modid": "create"
+        },
+        {
+          "type": "forge:item_exists",
+          "item": "beyonddimensions:schematicannon_pathway"
         }
       ],
       "recipe": {

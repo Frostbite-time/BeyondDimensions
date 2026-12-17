@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/blocks.png" alt="Beyond Dimensions blocks standing in a meadow" width="100%">
+<img src="docs/images/blocks.png" alt="Beyond Dimensions machines under cherry trees" width="100%">
 
 # Beyond Dimensions
 
@@ -82,11 +82,11 @@ switcher.
 ### Color schemes
 
 <p align="center">
-  <img src="docs/images/en/schemes.png" alt="The same terminal in the Beyond Dimensions Casing, Glass, Vanilla and Brass color schemes" width="100%">
+  <img src="docs/images/en/schemes.png" alt="The terminal in Beyond Dimensions Casing, Dark and Light" width="100%">
 </p>
 
-Choose from four color schemes (Beyond Dimensions Casing, Glass, Vanilla and Brass), or change any color in the
-in-game editor, which opens from the palette button on each window. Resource packs can add schemes of their own.
+The default scheme is Beyond Dimensions Casing. Use the palette button in the top right of the window to switch
+to Dark or Light, or to adjust individual colors. Resource packs can add more schemes.
 
 ## Getting started
 

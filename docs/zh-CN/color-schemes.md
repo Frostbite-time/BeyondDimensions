@@ -6,14 +6,15 @@
 
 ## 配色
 
-| 文件 | 配色 |
+| 标识符 | 配色 |
 | --- | --- |
 | `casing` | 超维机壳（默认） |
-| `glass` | 玻璃（半透明） |
-| `vanilla` | 原版 |
-| `brass` | 黄铜 |
+| `default` | 深色 |
+| `light` | 浅色 |
 
-配色文件位于 `assets/beyonddimensions/compixel/schemes/`，`assets/beyonddimensions/compixel/schemes.json` 指定默认配色和排列顺序。资源包中放置同名文件即可修改对应配色，使用新文件名则添加新配色：
+![同一终端的超维机壳、深色和浅色配色](../images/zh-CN/schemes.png)
+
+深色和浅色由 CompixelUI 提供。超越维度的机壳配色位于 `assets/beyonddimensions/compixel/schemes/casing.json`。配置文件 `assets/beyonddimensions/compixel/schemes.json` 指定默认配色和排列顺序。资源包可以覆盖同名文件，也可以在配色目录中添加新文件，例如 `deep_sea.json`。
 
 ```json
 {
@@ -21,12 +22,12 @@
   "name": "深海",
   "extends": "casing",
   "colors": {
-    "window": "#16324A",
-    "accent": "#4FD1C5"
+    "panel": "#16324A",
+    "indicator": "#4FD1C5"
   }
 }
 ```
 
 ## 颜色名
 
-当前版本附带的配色文件（模组 jar 中 `assets/beyonddimensions/compixel/schemes/` 下的 JSON）展示了各颜色名及内置配色的取值，可以复制其中一份作为起点。游戏内的编辑器列出全部颜色，也可以直接在编辑器中调整配色，再导出为资源包。制作半透明配色时，建议以 `glass.json` 为起点。
+当前版本附带的配色文件（模组 jar 中 `assets/beyonddimensions/compixel/schemes/` 下的 JSON）展示了各颜色名及内置配色的取值，可以复制其中一份作为起点。游戏内的编辑器列出全部颜色，也可以直接在编辑器中调整配色，再导出为资源包。

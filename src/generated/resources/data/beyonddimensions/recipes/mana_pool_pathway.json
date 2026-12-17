@@ -6,6 +6,10 @@
         {
           "type": "forge:mod_loaded",
           "modid": "botania"
+        },
+        {
+          "type": "forge:item_exists",
+          "item": "beyonddimensions:mana_pool_pathway"
         }
       ],
       "recipe": {

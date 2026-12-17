@@ -1,5 +1,7 @@
 package com.wintercogs.beyonddimensions.mixin.integration.create.plugin;
 
+import com.wintercogs.beyonddimensions.integration.IntegrationSwitches;
+import com.wintercogs.beyonddimensions.integration.OtherModIds;
 import net.minecraftforge.fml.loading.LoadingModList;
 import net.minecraftforge.fml.loading.moddiscovery.ModFileInfo;
 import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
@@ -32,7 +34,7 @@ public class CreateIntegrationMixinPlugin implements IMixinConfigPlugin
     {
         if (mixinClassName.startsWith(CREATE_MIXIN_PACKAGE))
         {
-            if (!isModLoaded("create"))
+            if (!isModLoaded(OtherModIds.CREATE) || !IntegrationSwitches.isEnabled(OtherModIds.CREATE))
             {
                 return false;
             }
@@ -83,9 +85,9 @@ public class CreateIntegrationMixinPlugin implements IMixinConfigPlugin
     // 已加载的机械动力是否为 6.0 及以上
     private static boolean isCreate6()
     {
-        ModFileInfo file = LoadingModList.get().getModFileById("create");
+        ModFileInfo file = LoadingModList.get().getModFileById(OtherModIds.CREATE);
         return file != null && file.getMods().stream()
-                .anyMatch(mod -> mod.getModId().equals("create")
+                .anyMatch(mod -> mod.getModId().equals(OtherModIds.CREATE)
                         && mod.getVersion().compareTo(new DefaultArtifactVersion("6.0.0")) >= 0);
     }
 }
