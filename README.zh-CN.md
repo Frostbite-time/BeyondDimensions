@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/blocks.png" alt="草地上的超越维度方块" width="100%">
+<img src="docs/images/blocks.png" alt="樱花树下的超越维度机器" width="100%">
 
 # 超越维度 Beyond Dimensions
 
@@ -77,10 +77,10 @@
 ### 配色
 
 <p align="center">
-  <img src="docs/images/zh-CN/schemes.png" alt="同一个终端的超维机壳、玻璃、原版和黄铜配色" width="100%">
+  <img src="docs/images/zh-CN/schemes.png" alt="同一终端的超维机壳、深色和浅色配色" width="100%">
 </p>
 
-界面提供超维机壳、玻璃、原版、黄铜四种配色。点击窗口上的调色板按钮可以切换配色，也可以在游戏内修改任意颜色。资源包可以添加自定义配色。
+界面默认使用超维机壳配色。点击窗口右上角的调色板，可以切换到深色或浅色，也可以调整单个颜色。资源包还能添加更多配色。
 
 ## 快速上手
 

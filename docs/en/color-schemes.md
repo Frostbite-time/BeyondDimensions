@@ -9,15 +9,18 @@ this page lists what is particular to Beyond Dimensions.
 
 ## Schemes
 
-| File | Scheme |
+| ID | Scheme |
 | --- | --- |
 | `casing` | Beyond Dimensions Casing, the default |
-| `glass` | Glass, translucent |
-| `vanilla` | Vanilla |
-| `brass` | Brass |
+| `default` | Dark |
+| `light` | Light |
 
-They live in `assets/beyonddimensions/compixel/schemes/`, and `assets/beyonddimensions/compixel/schemes.json` sets the
-default and the order. A pack changes a scheme with a file of the same name and adds one with a new name:
+![The terminal in Beyond Dimensions Casing, Dark and Light](../images/en/schemes.png)
+
+CompixelUI provides Dark and Light. Beyond Dimensions defines Casing in
+`assets/beyonddimensions/compixel/schemes/casing.json`. The file `assets/beyonddimensions/compixel/schemes.json`
+sets the default scheme and display order. A resource pack can override a file or add a new one such as
+`deep_sea.json` in the schemes directory.
 
 ```json
 {
@@ -25,8 +28,8 @@ default and the order. A pack changes a scheme with a file of the same name and 
   "name": "Deep Sea",
   "extends": "casing",
   "colors": {
-    "window": "#16324A",
-    "accent": "#4FD1C5"
+    "panel": "#16324A",
+    "indicator": "#4FD1C5"
   }
 }
 ```
@@ -35,5 +38,4 @@ default and the order. A pack changes a scheme with a file of the same name and 
 
 The scheme files bundled with your version, the JSON files under `assets/beyonddimensions/compixel/schemes/` in the
 mod's jar, show the color names and how the built-in schemes set them; copy one as a starting point. The in-game
-editor lists every color, so you can also adjust the colors there and export them as a resource pack. For a
-translucent scheme, start from `glass.json`.
+editor lists every color, so you can also adjust the colors there and export them as a resource pack.
