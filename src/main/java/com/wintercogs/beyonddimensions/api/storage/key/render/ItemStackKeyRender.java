@@ -78,7 +78,8 @@ public class ItemStackKeyRender implements IStackRender
     {
         var minecraft = Minecraft.getInstance();
         var ctx = minecraft.level != null ? Item.TooltipContext.of(minecraft.level) : Item.TooltipContext.EMPTY;
+        ItemStack renderStack = key instanceof ItemStackKey itemKey ? itemKey.getRenderStack() : ItemStack.EMPTY;
         gui.renderTooltip(minecraft.font, this.getTooltipLines(key, amount, ctx, minecraft.player, ClientTooltipFlag.of(minecraft.options.advancedItemTooltips ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL))
-                , getTooltipImage(key), ItemStack.EMPTY, mouseX, mouseY);
+                , getTooltipImage(key), renderStack, mouseX, mouseY);
     }
 }
