@@ -3,6 +3,10 @@
     {
       "type": "neoforge:mod_loaded",
       "modid": "refinedstorage"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "beyonddimensions:rs_net_pathway"
     }
   ],
   "parent": "minecraft:recipes/root",

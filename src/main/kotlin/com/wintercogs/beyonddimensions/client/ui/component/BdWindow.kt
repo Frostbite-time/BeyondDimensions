@@ -454,7 +454,7 @@ private fun Modifier.centerContent(railTotal: Dp) = layout { measurable, constra
         centered < leftCorner && constraints.hasBoundedWidth &&
             constraints.maxWidth - placeable.width >= leftCorner + corner &&
             constraints.hasBoundedHeight && constraints.maxHeight - placeable.height < 2 * corner &&
-            ModPresence.isLoaded(OtherModIds.JEI)
+            ModPresence.isRawLoaded(OtherModIds.JEI)
     val left = if (avoidCorner) leftCorner else centered
     layout(placeable.width, placeable.height) { placeable.place(left - room, 0) }
 }

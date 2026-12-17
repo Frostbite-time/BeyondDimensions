@@ -1,5 +1,7 @@
 package com.wintercogs.beyonddimensions.mixin.integration.create.plugin;
 
+import com.wintercogs.beyonddimensions.integration.IntegrationSwitches;
+import com.wintercogs.beyonddimensions.integration.OtherModIds;
 import net.neoforged.fml.loading.LoadingModList;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -28,7 +30,7 @@ public class CreateIntegrationMixinPlugin implements IMixinConfigPlugin
     {
         if (mixinClassName.startsWith(CREATE_MIXIN_PACKAGE))
         {
-            return isModLoaded("create");
+            return isModLoaded(OtherModIds.CREATE) && IntegrationSwitches.isEnabled(OtherModIds.CREATE);
         }
 
         return true;

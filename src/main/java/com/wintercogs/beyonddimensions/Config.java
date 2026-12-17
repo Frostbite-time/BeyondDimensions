@@ -3,17 +3,22 @@ package com.wintercogs.beyonddimensions;
 import com.wintercogs.beyonddimensions.common.menu.widget.StorageSort;
 import com.wintercogs.beyonddimensions.config.ClientConfigRuntime;
 import com.wintercogs.beyonddimensions.config.ServerConfigRuntime;
+import com.wintercogs.beyonddimensions.integration.IntegrationSwitches;
+import com.wintercogs.beyonddimensions.integration.OtherModIds;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 客户端配置存放玩家的界面偏好与状态；服务端配置存放玩法规则，由加载器在玩家进入服务器时同步给客户端。
- * 启动与通用配置暂时没有内容
+ * 启动配置存放联动模块加载开关（需重启游戏生效）；客户端配置存放玩家的界面偏好与状态；
+ * 服务端配置存放玩法规则，由加载器在玩家进入服务器时同步给客户端；通用配置暂时没有内容。
  */
 public class Config
 {
@@ -61,11 +66,54 @@ public class Config
     {
         public final ModConfigSpec spec;
 
+        public final ModConfigSpec.BooleanValue INTEGRATIONS_ENABLE_ALL;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> INTEGRATIONS_DISABLED_MODULES;
+        public final Map<String, ModConfigSpec.BooleanValue> INTEGRATION_MODULES;
+
         public StartUpConfig()
         {
             ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
+            builder.comment(
+                    "联动兼容模块加载开关（改动后需重启游戏生效）。",
+                    "注意：关闭注册了方块、物品或存储类型的联动模块时，联机需双端保持一致，且已有存档中的对应内容将不会被加载。"
+            ).push(IntegrationSwitches.SECTION_INTEGRATIONS);
+
+            INTEGRATIONS_ENABLE_ALL = builder
+                    .comment("总开关：设为 false 后，下次启动游戏将关闭所有联动兼容模块（含配方查看器、饰品栏等工具联动）。")
+                    .gameRestart()
+                    .define(IntegrationSwitches.KEY_ENABLE_ALL, true);
+
+            INTEGRATIONS_DISABLED_MODULES = builder
+                    .comment("额外按 modid 禁用的联动模块列表（可用于关闭第三方附属注册的兼容模块）；填入 \"*\" 等价于关闭全部联动。")
+                    .gameRestart()
+                    .defineListAllowEmpty(
+                            IntegrationSwitches.KEY_DISABLED_MODULES,
+                            List.of(),
+                            () -> "botania",
+                            StartUpConfig::isValidModId
+                    );
+
+            builder.comment("各内置联动模块的独立开关；设为 false 可单独关闭对应模块（依赖它的桥接模块会自动联动关闭）。")
+                    .push(IntegrationSwitches.SECTION_MODULES);
+            Map<String, ModConfigSpec.BooleanValue> moduleSwitches = new LinkedHashMap<>();
+            for (String modId : OtherModIds.ALL_MODULES)
+            {
+                moduleSwitches.put(modId, builder
+                        .gameRestart()
+                        .define(modId, true));
+            }
+            INTEGRATION_MODULES = Collections.unmodifiableMap(moduleSwitches);
+            builder.pop();
+
+            builder.pop();
+
             this.spec = builder.build();
+        }
+
+        private static boolean isValidModId(Object value)
+        {
+            return value instanceof String id && !id.isBlank();
         }
     }
 

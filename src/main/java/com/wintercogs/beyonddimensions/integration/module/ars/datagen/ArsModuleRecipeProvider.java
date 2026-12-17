@@ -32,7 +32,10 @@ public class ArsModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(RecipeOutput recipeOutput, HolderLookup.@NotNull Provider holderLookup)
     {
-        RecipeOutput compatOutput = recipeOutput.withConditions(modLoaded(OtherModIds.ARS_NOUVEAU));
+        RecipeOutput compatOutput = recipeOutput.withConditions(
+                modLoaded(OtherModIds.ARS_NOUVEAU),
+                itemExists(ArsModuleBlocks.ARS_SOURCE_PATHWAY.getId())
+        );
 
         super.buildRecipes(compatOutput, holderLookup);
 

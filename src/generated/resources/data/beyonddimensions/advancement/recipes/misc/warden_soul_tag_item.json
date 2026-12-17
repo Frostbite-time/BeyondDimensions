@@ -3,6 +3,10 @@
     {
       "type": "neoforge:mod_loaded",
       "modid": "industrialforegoingsouls"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "beyonddimensions:warden_soul_tag_item"
     }
   ],
   "parent": "minecraft:recipes/root",

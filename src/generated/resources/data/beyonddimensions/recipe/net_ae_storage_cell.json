@@ -3,6 +3,10 @@
     {
       "type": "neoforge:mod_loaded",
       "modid": "ae2"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "beyonddimensions:net_ae_storage_cell"
     }
   ],
   "type": "minecraft:crafting_shaped",

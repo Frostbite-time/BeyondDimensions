@@ -31,7 +31,10 @@ public class AE2ModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(RecipeOutput recipeOutput, HolderLookup.@NotNull Provider holderLookup)
     {
-        RecipeOutput compatOutput = recipeOutput.withConditions(modLoaded(OtherModIds.AE2));
+        RecipeOutput compatOutput = recipeOutput.withConditions(
+                modLoaded(OtherModIds.AE2),
+                itemExists(AE2ModuleItems.NET_AE_STORAGE_CELL.getId())
+        );
 
         super.buildRecipes(compatOutput, holderLookup);
 

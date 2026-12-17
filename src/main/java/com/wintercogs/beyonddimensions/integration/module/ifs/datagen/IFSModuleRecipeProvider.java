@@ -30,7 +30,10 @@ public class IFSModuleRecipeProvider extends BDRecipeProvider
     @Override
     protected void buildRecipes(@NotNull RecipeOutput recipeOutput, HolderLookup.@NotNull Provider holderLookup)
     {
-        RecipeOutput compatOutput = recipeOutput.withConditions(modLoaded(OtherModIds.INDUSTRIAL_FOREGOING_SOULS));
+        RecipeOutput compatOutput = recipeOutput.withConditions(
+                modLoaded(OtherModIds.INDUSTRIAL_FOREGOING_SOULS),
+                itemExists(IFSModuleItems.WARDEN_SOUL_TAG_ITEM.getId())
+        );
 
         super.buildRecipes(compatOutput, holderLookup);
 
