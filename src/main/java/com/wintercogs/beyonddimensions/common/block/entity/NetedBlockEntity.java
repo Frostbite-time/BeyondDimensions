@@ -159,7 +159,8 @@ public abstract class NetedBlockEntity extends BlockEntity
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries)
     {
         super.loadAdditional(tag, registries);
-        this.netId = tag.getInt(NET_ID);
+        if (tag.contains(NET_ID, Tag.TAG_INT))
+            this.netId = tag.getInt(NET_ID);
     }
 
     @Override

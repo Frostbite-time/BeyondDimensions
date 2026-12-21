@@ -762,15 +762,24 @@ public class StackHandler implements IStackHandler
     {
         clearStorage();
         loadedKeys.clear();
+        if (tag == null || tag.isEmpty()) return;
         RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, provider);
         try (ErrorData.Report ignored = ErrorData.report("device storage"))
         {
             if (!tag.contains("stacks", Tag.TAG_LIST))
             {
+                if (!tag.contains("Stacks", Tag.TAG_LIST))
+                {
+                    BeyondDimensions.LOGGER.warn("Skipped device storage without stacks list: {}", tag.getAllKeys());
+                    return;
+                }
                 // 旧格式整体解析
-                StackHandler decoded = CODEC.parse(ops, tag).getOrThrow(IllegalStateException::new);
-                for (int i = 0; i < decoded.size; i++)
-                    setStackDirectly(i, decoded.keys[i], decoded.amounts[i]);
+                CODEC.parse(ops, tag)
+                        .resultOrPartial(err -> BeyondDimensions.LOGGER.warn("Skipped legacy device storage: {}", err))
+                        .ifPresent(decoded -> {
+                            for (int i = 0; i < Math.min(size, decoded.size); i++)
+                                setStackDirectly(i, decoded.keys[i], decoded.amounts[i]);
+                        });
                 return;
             }
             ListTag stacks = tag.getList("stacks", Tag.TAG_COMPOUND);

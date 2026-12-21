@@ -31,6 +31,7 @@ import com.wintercogs.beyonddimensions.client.ui.storage.StorageController
 import com.wintercogs.beyonddimensions.client.ui.storage.StorageText
 import com.wintercogs.beyonddimensions.common.menu.widget.StorageSort
 import dev.compixel.host.gameState
+import dev.compixel.ui.clearFocusOnOutsidePress
 import dev.compixel.ui.ore.button.OreButton
 import dev.compixel.ui.ore.button.OreButtonStyle
 import dev.compixel.ui.ore.display.OreGlyph
@@ -141,6 +142,7 @@ internal fun StorageToolbar(
             modifier =
                 Modifier.weight(1f)
                     .height(TOOLBAR_HEIGHT.dp)
+                    .clearFocusOnOutsidePress()
                     .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                         if (event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
                             if (search.value.isNotEmpty()) {

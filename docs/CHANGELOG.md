@@ -1,17 +1,15 @@
 ## English
 
-- Redesigned the storage terminal, network management screens and machine controls. Reworked sorting, categories and the crafting workspace, and added an option to turn off window animations.
-- Use the drop key over a storage slot to drop one item, or hold Ctrl (Command on macOS) to drop a stack. With a fresh configuration, right-clicking with an empty cursor now takes half a stack. You can turn the right-click menu back on in settings.
-- Fixed terminal actions being ignored when client and server stack limits differed. Also fixed missing item information in tooltip searches and hover text.
-- Added startup controls for mod integrations in `config/beyonddimensions-startup.toml`. You can disable all integrations or individual ones. Dependent integrations are skipped automatically. Restart to apply changes.
+- Clicking outside the search box in the storage terminal and primary network switcher now clears search focus.
+- Fixed a client crash when Moving Elevators or other block-moving mods construct client preview block entities from slim update NBT (`StackHandler` now handles empty/partial storage tags safely, and `NetedBlockEntity` preserves `-1` when `netId` is absent).
+- Updated to **CompixelUI 0.3.2**, which also adds `Shift` (±10) and `Ctrl`/`Command` (±100) click modifiers on numeric field `−`/`+` stepper buttons.
 
-**Upgrading** — Install **CompixelUI 0.3.x** and a compatible Kotlin runtime such as Kotlin for Forge. Add-ons implementing `BdPage` must replace the `icon` property with `@Composable fun Icon()`. Before disabling integrations that add blocks, items or storage types, back up your world and keep client and server settings in sync.
+**Upgrading** — Requires **CompixelUI 0.3.2 or newer** (`[0.3.2,0.4)`) and a compatible Kotlin runtime such as Kotlin for Forge.
 
 ## 中文
 
-- 全面重做存储终端、网络管理和各类机器界面，重新布局排序、分类和工作区，并支持关闭窗口动画。
-- 鼠标指向存储格时，按丢弃键可丢出一个物品，按住 Ctrl（macOS 上为 Command）可丢出一组。新配置下，空手右键默认取出半组物品，仍可在设置中开启右键菜单。
-- 修复了客户端与服务端堆叠上限不一致时终端点击无响应的问题，也修复了提示框搜索和悬停提示中部分物品信息缺失的问题。
-- 新增联动模块启动配置 `config/beyonddimensions-startup.toml`，可统一或单独关闭联动。依赖已关闭模块的联动会自动停用，重启后生效。
+- 存储终端与主网络切换界面的搜索框现支持点击搜索框外部区域自动取消焦点。
+- 修复了 Moving Elevators 等方块搬运模组使用精简客户端同步 NBT 构造预览方块实体时的客户端崩溃（加固了 `StackHandler` 对空/残缺存储 NBT 的反序列化，并在 `netId` 缺失时保持未绑定状态 `-1`）。
+- 升级至 **CompixelUI 0.3.2**，数值输入框的 `−`/`+` 按钮现支持 `Shift`（±10）与 `Ctrl`/`Command`（±100）点击步进。
 
-**升级提示**　请将 **CompixelUI 更新至 0.3.x**，并安装兼容的 Kotlin 运行时（如 Kotlin for Forge）。实现了 `BdPage` 的附属模组需将 `icon` 属性改为 `@Composable fun Icon()`。关闭涉及方块、物品或存储类型的联动前，请先备份存档，并保持客户端与服务端配置一致。
+**升级提示**　需要安装 **CompixelUI 0.3.2 及以上版本**（`[0.3.2,0.4)`）以及兼容的 Kotlin 运行时（如 Kotlin for Forge）。
