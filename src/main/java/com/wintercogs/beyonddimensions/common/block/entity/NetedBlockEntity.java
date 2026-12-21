@@ -158,7 +158,8 @@ public abstract class NetedBlockEntity extends BlockEntity
     public void load(CompoundTag tag)
     {
         super.load(tag);
-        this.netId = tag.getInt(NET_ID);
+        if (tag.contains(NET_ID, Tag.TAG_INT))
+            this.netId = tag.getInt(NET_ID);
     }
 
     @Override

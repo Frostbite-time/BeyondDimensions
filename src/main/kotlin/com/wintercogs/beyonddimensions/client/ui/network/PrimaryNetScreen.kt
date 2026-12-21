@@ -37,6 +37,7 @@ import com.wintercogs.beyonddimensions.network.packet.c2s.RenameNetPacket
 import com.wintercogs.beyonddimensions.util.UIDataHelper
 import dev.compixel.forge.item.ItemIcon
 import dev.compixel.host.gameState
+import dev.compixel.ui.clearFocusOnOutsidePress
 import dev.compixel.ui.ore.button.OreButton
 import dev.compixel.ui.ore.button.OreButtonStyle
 import dev.compixel.ui.ore.button.OreIconButton
@@ -96,12 +97,14 @@ class PrimaryNetScreen(menu: PrimaryNetSwitcherMenu, inventory: Inventory, title
                 placeholder = text.search,
                 leadingIcon = { OreIcon(OreGlyph.MagnifyingGlass) },
                 modifier =
-                    Modifier.fillMaxWidth().onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
-                        if (event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
-                            if (query.isNotEmpty()) query = ""
-                            event.changes.forEach { it.consume() }
-                        }
-                    },
+                    Modifier.fillMaxWidth()
+                        .clearFocusOnOutsidePress()
+                        .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
+                            if (event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
+                                if (query.isNotEmpty()) query = ""
+                                event.changes.forEach { it.consume() }
+                            }
+                        },
             )
             Spacer(Modifier.height(5.dp))
             BdSectionLabel(

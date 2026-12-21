@@ -689,7 +689,7 @@ public class StackHandler implements IStackHandler
     {
         clearStorage();
         loadedKeys.clear();
-        if (tag == null) return;
+        if (tag == null || tag.isEmpty()) return;
         try (ErrorData.Report ignored = ErrorData.report("device storage"))
         {
             readSlots(tag);
@@ -759,11 +759,23 @@ public class StackHandler implements IStackHandler
                 if (typeId == null) continue;
 
                 // 旧版TypedStack内部也会写id，直接交给KeyAmount统一解析
-                KeyAmount ka = KeyAmount.deserializeNBT(typedCompound);
+                KeyAmount ka;
+                try
+                {
+                    ka = KeyAmount.deserializeNBT(typedCompound);
+                }
+                catch (Throwable t)
+                {
+                    BeyondDimensions.LOGGER.warn("Skipped legacy device storage slot {}: {}", i, t.toString());
+                    continue;
+                }
                 if (ka.isEmpty()) continue;
                 setStackDirectly(i, ka.key(), ka.amount());
             }
+            return;
         }
+
+        BeyondDimensions.LOGGER.warn("Skipped device storage without stacks list: {}", tag.getAllKeys());
     }
 
 
