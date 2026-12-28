@@ -27,6 +27,7 @@ import com.wintercogs.beyonddimensions.common.menu.widget.slot.ItemCapInteractio
 import com.wintercogs.beyonddimensions.util.BDMath;
 import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import com.wintercogs.beyonddimensions.util.XpUtil;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Prediction;
@@ -34,7 +35,9 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
@@ -233,8 +236,8 @@ public final class BuiltinSlotInteractions
     {
         IStackKey<?> key = c.clicked().key();
         IStackHandlerWrapper<Object> handler = new HeldContainer(c.carried()).wrapper(key.getTypeId());
-        long amount = roundLimit(key.getVanillaMaxStackSize());
-        return handler != null && handler.getSlots() > 0 && handler.insert(key.copyStackWithCount(amount), true) < amount;
+        long amount = bundleLimit(c.carried(), key, roundLimit(key.getVanillaMaxStackSize()));
+        return amount > 0L && handler != null && handler.getSlots() > 0 && handler.insert(key.copyStackWithCount(amount), true) < amount;
     }
 
     // 手上的容器里有没有东西
@@ -310,13 +313,29 @@ public final class BuiltinSlotInteractions
         return moved;
     }
 
+    // 收纳袋把一次放入的物品存成一个堆叠，或并进已有的同种堆叠，都不管堆叠上限，而超过上限的堆叠再也取不出来，
+    // 所以每轮最多装到堆叠上限；不能堆叠的物品不会合并，每轮装一个。其他容器不受限制
+    private static long bundleLimit(ItemStack container, IStackKey<?> key, long amount)
+    {
+        BundleContents bundle = container.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle == null || !(key instanceof ItemStackKey item))
+            return amount;
+        ItemStack stack = item.copyStackWithCount(1);
+        long held = 0L;
+        if (stack.isStackable())
+            for (ItemStackTemplate content : bundle.items())
+                if (ItemStack.isSameItemSameComponents(content.create(), stack))
+                    held = Math.max(held, content.count());
+        return Math.clamp(stack.getMaxStackSize() - held, 0L, amount);
+    }
+
     // 先模拟存储能给多少、容器能收多少，再只取出收得下的数量
     private static long fillRound(SlotClick c, HeldContainer held, IStackKey<?> key, long amount)
     {
         IStackHandlerWrapper<Object> handler = held.wrapper(key.getTypeId());
         if (handler == null || handler.getSlots() <= 0)
             return 0L;
-        KeyAmount moved = extractInto(c, key, amount,
+        KeyAmount moved = extractInto(c, key, bundleLimit(held.stack(), key, amount),
                 offer -> offer.amount() - handler.insert(offer.key().copyStackWithCount(offer.amount()), true),
                 taken -> handler.insert(taken.key().copyStackWithCount(taken.amount()), false));
         return moved.amount();
