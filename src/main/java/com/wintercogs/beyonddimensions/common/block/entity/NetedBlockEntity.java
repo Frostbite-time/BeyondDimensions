@@ -4,6 +4,7 @@ import com.wintercogs.beyonddimensions.BeyondDimensions;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.event.dimensionnet.NetedBlockEvent;
 import com.wintercogs.beyonddimensions.common.block.NetedBlock;
+import com.wintercogs.beyonddimensions.common.block.orientation.FacingRule;
 import com.wintercogs.beyonddimensions.util.BDSaveData;
 import com.wintercogs.beyonddimensions.util.SaveOrigin;
 import com.mojang.logging.LogUtils;
@@ -68,6 +69,7 @@ public abstract class NetedBlockEntity extends BlockEntity
         if (level != null)
         {
             refreshNetCache();
+            invalidateCapabilities(); // 相邻方块缓存的能力还指向原来的网络
             setChanged();
             syncToClient();
 
@@ -159,6 +161,17 @@ public abstract class NetedBlockEntity extends BlockEntity
         }
     }
 
+    // 朝向变化后各面的能力不同，任何改动方块状态的方式都会经过这里；熔炉点火之类的变化不影响能力
+    @Override
+    @SuppressWarnings("deprecation")
+    public void setBlockState(@NotNull BlockState state)
+    {
+        boolean turned = !FacingRule.orientation(state).equals(FacingRule.orientation(getBlockState()));
+        super.setBlockState(state);
+        if (turned)
+            invalidateCapabilities();
+    }
+
     public void addNetChangeTask(Runnable runnable)
     {
         onNetChangeRunnables.add(runnable);
@@ -182,6 +195,7 @@ public abstract class NetedBlockEntity extends BlockEntity
     {
         super.loadAdditional(input);
         readNetId(input);
+        invalidateCapabilities(); // 命令、结构和带数据的方块物品会直接改动世界里的方块实体
     }
 
     @Override
@@ -264,7 +278,10 @@ public abstract class NetedBlockEntity extends BlockEntity
             BeyondDimensions.LOGGER.warn("Unbound {} at {}: it was placed on Minecraft 1.21.1, whose networks were not imported into this world", getType().builtInRegistryHolder().key().identifier(), worldPosition);
             return;
         }
-        this.netId = input.getIntOr(NET_ID, input.getIntOr(LEGACY_NET_ID, this.netId));
+        int previousNetId = this.netId;
+        this.netId = input.getIntOr(NET_ID, input.getIntOr(LEGACY_NET_ID, previousNetId));
+        if (this.netId != previousNetId)
+            this.net = null; // 缓存的还是原来的网络
     }
 
     /**

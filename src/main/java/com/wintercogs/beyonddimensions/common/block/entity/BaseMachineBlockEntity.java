@@ -95,6 +95,7 @@ public abstract class BaseMachineBlockEntity extends NetedBlockEntity implements
     {
         super.loadAdditional(input);
         this.settings = readSettings(machineType(), BDSaveData.whole(input));
+        invalidateCapabilities(); // 面配置可能变了
         this.stepTick = input.getIntOr("step_tick", 0);
     }
 

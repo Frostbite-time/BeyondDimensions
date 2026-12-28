@@ -12,7 +12,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
@@ -70,14 +69,7 @@ public abstract class SidedMachineBlock extends BaseMachineBlock
         if (turned == null)
             return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
         if (!level.isClientSide())
-        {
             level.setBlockAndUpdate(pos, turned);
-            // 各面朝向变了，相邻方块要重新取能力
-            if (level.getBlockEntity(pos) instanceof BlockEntity be)
-                be.invalidateCapabilities();
-            else
-                level.invalidateCapabilities(pos);
-        }
         return InteractionResult.SUCCESS;
     }
 }
