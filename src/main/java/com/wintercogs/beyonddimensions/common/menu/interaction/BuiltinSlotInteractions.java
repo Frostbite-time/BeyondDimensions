@@ -2,6 +2,7 @@ package com.wintercogs.beyonddimensions.common.menu.interaction;
 
 import com.wintercogs.beyonddimensions.api.capability.helper.CapabilityHelper;
 import com.wintercogs.beyonddimensions.api.capability.helper.wrapper.IStackHandlerWrapper;
+import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.ids.BDConstants;
 import com.wintercogs.beyonddimensions.api.menu.interaction.SlotClick;
 import com.wintercogs.beyonddimensions.api.menu.interaction.SlotClick.Kind;
@@ -16,6 +17,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
 import com.wintercogs.beyonddimensions.common.init.BDTags;
+import com.wintercogs.beyonddimensions.common.item.MatterCompressionBall;
 import com.wintercogs.beyonddimensions.common.item.XpExchangeItem;
 import com.wintercogs.beyonddimensions.common.menu.NetInterfaceBaseMenu;
 import com.wintercogs.beyonddimensions.common.menu.widget.WorkstationWidget;
@@ -337,7 +339,7 @@ public final class BuiltinSlotInteractions
                 int slot = index;
                 KeyAmount moved = ResourceTransfer.move(contents.key(), amount,
                         (key, n, simulate) -> new KeyAmount(key, handler.extract(slot, n, simulate)),
-                        (key, n, simulate) -> new KeyAmount(key, n - handler.insert(slot, key.copyStackWithCount(n), simulate)),
+                        (key, n) -> giveLeftover(c, key, handler.insert(slot, key.copyStackWithCount(n), false)),
                         offer -> offer.amount() - c.insert(offer.key(), offer.amount(), true).amount(),
                         taken -> c.insert(taken.key(), taken.amount(), false).amount());
                 if (!moved.isEmpty())
@@ -460,7 +462,23 @@ public final class BuiltinSlotInteractions
     // 从被点击的资源槽取出放进别处：先模拟能给多少、对方能收多少，再只取出收得下的数量
     private static KeyAmount extractInto(SlotClick c, IStackKey<?> key, long amount, ToLongFunction<KeyAmount> accepts, ToLongFunction<KeyAmount> place)
     {
-        return ResourceTransfer.move(key, amount, c::extract, c::insert, accepts, place);
+        return ResourceTransfer.move(key, amount, c::extract, (k, n) -> restore(c, k, n), accepts, place);
+    }
+
+    // 对方没有收下的资源退回被点击的资源槽
+    private static void restore(SlotClick c, IStackKey<?> key, long amount)
+    {
+        if (c.typedSlot().getStorage() instanceof UnifiedStorage storage)
+            storage.putBack(key, amount);
+        else
+            giveLeftover(c, key, c.insert(key, amount, false).amount());
+    }
+
+    // 两边都收不下的资源装进物质球交给玩家，不能丢掉
+    private static void giveLeftover(SlotClick c, IStackKey<?> key, long amount)
+    {
+        if (amount > 0L)
+            c.player().getInventory().placeItemBackInInventory(MatterCompressionBall.holding(key, amount), Prediction.SERVER_ONLY);
     }
 
     // 原版槽位没有模拟插入：先看槽位是否允许，再用容器的物品处理器模拟，返回能收下的数量

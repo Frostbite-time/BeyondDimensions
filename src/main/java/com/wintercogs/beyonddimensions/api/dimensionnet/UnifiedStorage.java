@@ -189,7 +189,20 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
      */
     public @NotNull KeyAmount extractInto(IStackKey<?> key, long amount, boolean fuzzy, ToLongFunction<KeyAmount> accepts, ToLongFunction<KeyAmount> place)
     {
-        return ResourceTransfer.move(key, amount, (k, n, simulate) -> extract(k, n, simulate, simulate && fuzzy), this::insert, accepts, place);
+        return ResourceTransfer.move(key, amount, (k, n, simulate) -> extract(k, n, simulate, simulate && fuzzy), this::putBack, accepts, place);
+    }
+
+    /**
+     * 退回刚取出却没能送出去的资源：对方可能在收下时又往网络里放了东西，因此不受规则、容量和种类上限限制。
+     * 只用于撤销取出，存入资源用 {@link #insert}
+     */
+    public void putBack(IStackKey<?> key, long amount)
+    {
+        long left = insertDirectly(key, amount, false).amount();
+        if (left <= 0L)
+            return;
+        restore(key, left);
+        onChange();
     }
 
     @Override

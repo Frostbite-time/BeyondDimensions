@@ -9,6 +9,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
+import com.wintercogs.beyonddimensions.common.init.BDItems;
 import com.wintercogs.beyonddimensions.util.InventoryHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
@@ -36,6 +37,18 @@ public class MatterCompressionBall extends Item
     public MatterCompressionBall(Properties properties)
     {
         super(properties.stacksTo(1));
+    }
+
+    /**
+     * 装着一份资源的物质球；资源本身就是物质球或不能再装时直接给出
+     */
+    public static ItemStack holding(IStackKey<?> key, long amount)
+    {
+        if (key instanceof ItemStackKey item && (isBall(key) || !canBePacked(key)))
+            return item.copyStackWithCount(amount);
+        ItemStack ball = new ItemStack(BDItems.MATTER_COMPRESS_BALL.get());
+        ball.set(BDDataComponents.ISTACK_SLOTS, List.of(new KeyAmount(key, amount)));
+        return ball;
     }
 
     /**

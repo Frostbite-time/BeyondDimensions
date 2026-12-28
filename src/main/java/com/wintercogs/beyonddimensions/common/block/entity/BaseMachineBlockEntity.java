@@ -4,12 +4,16 @@ import com.wintercogs.beyonddimensions.api.machine.Machine;
 import com.wintercogs.beyonddimensions.api.machine.MachineSetting;
 import com.wintercogs.beyonddimensions.api.machine.MachineSettings;
 import com.wintercogs.beyonddimensions.api.machine.MachineType;
+import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
+import com.wintercogs.beyonddimensions.common.item.MatterCompressionBall;
 import com.wintercogs.beyonddimensions.common.machine.BaseMachine;
 import com.wintercogs.beyonddimensions.common.machine.setting.RedStoneControlMode;
 import com.wintercogs.beyonddimensions.util.BDSaveData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -51,6 +55,19 @@ public abstract class BaseMachineBlockEntity extends NetedBlockEntity implements
             return;
         this.settings = settings;
         onSettingsChanged();
+    }
+
+    /**
+     * 搬运时两边都收不下的资源装进物质球掉在方块处，不能丢掉
+     */
+    protected final void dropLeftover(IStackKey<?> key, long amount)
+    {
+        if (!(level instanceof ServerLevel serverLevel) || amount <= 0L)
+            return;
+        // 不用 Block.popResource：它在关闭方块掉落的游戏规则时什么都不掉
+        ItemEntity dropped = new ItemEntity(serverLevel, worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5, MatterCompressionBall.holding(key, amount));
+        dropped.setDefaultPickUpDelay();
+        serverLevel.addFreshEntity(dropped);
     }
 
     /**

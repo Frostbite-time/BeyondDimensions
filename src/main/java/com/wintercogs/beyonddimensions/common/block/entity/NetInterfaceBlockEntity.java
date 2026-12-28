@@ -307,13 +307,13 @@ public class NetInterfaceBlockEntity extends BaseMachineBlockEntity implements M
                             }
 
                             KeyAmount current = stackHandler.getStackBySlot(i);
-                            // 送出与扣除同时生效：对方中途出错时两边都不变
+                            // 送出与扣除同时生效：对方中途出错，或在收下时取走了这个槽位的资源使它不够扣除时，两边都不变
                             try (Transaction transaction = Transaction.openRoot())
                             {
-                                long remaining = stackHandlerWrapper.insert(current.toStack(), transaction);
+                                long sent = current.amount() - stackHandlerWrapper.insert(current.toStack(), transaction);
                                 stackHandler.recordSlot(i, transaction);
-                                stackHandler.extract(i, current.amount() - remaining, false);
-                                transaction.commit();
+                                if (sent > 0L && stackHandler.extract(i, sent, false).equals(new KeyAmount(current.key(), sent)))
+                                    transaction.commit();
                             }
                         }
                     }
