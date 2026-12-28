@@ -27,6 +27,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ResultContainer;
@@ -38,6 +39,7 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.neoforged.neoforge.network.connection.ConnectionType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -269,17 +271,17 @@ public class CraftingWidget extends MenuWidget implements BatchCraftWidget, Reci
 
     /**
      * 把一堆物品还给玩家：按偏好依次送回存储与背包，最后掉在玩家脚下；
-     * 玩家已经死亡或断开连接时，优先背包的直接掉落。会修改传入的堆叠
+     * 背包已经不能用时跳过背包，优先背包的直接掉落。会修改传入的堆叠
      */
     public static void returnStack(Player player, IStackHandler storage, ItemStack stack, boolean toStorageFirst)
     {
         if (toStorageFirst)
         {
             stack.setCount((int) storage.insert(new ItemStackKey(stack), stack.getCount(), false).amount());
-            if (!stack.isEmpty())
+            if (!stack.isEmpty() && canReceive(player))
                 InventoryHelper.transferToPlayerInventory(player, stack);
         }
-        else if (player.isAlive() && !(player instanceof ServerPlayer serverPlayer && serverPlayer.hasDisconnected()))
+        else if (canReceive(player))
         {
             InventoryHelper.transferToPlayerInventory(player, stack);
             if (!stack.isEmpty())
@@ -290,6 +292,21 @@ public class CraftingWidget extends MenuWidget implements BatchCraftWidget, Reci
         }
         if (!stack.isEmpty())
             player.drop(stack, false, Prediction.SERVER_ONLY);
+    }
+
+    /**
+     * 放进背包的物品之后还在不在：断开连接时背包已经存档；死亡时背包已经掉落，只有保留物品栏或旁观时会带到重生之后。
+     * 切换维度时玩家先从旧维度移除、再关闭菜单，背包仍跟着玩家走，与原版工作台一样照常归还
+     */
+    private static boolean canReceive(Player player)
+    {
+        if (!(player instanceof ServerPlayer serverPlayer))
+            return player.isAlive();
+        if (serverPlayer.hasDisconnected())
+            return false;
+        if (serverPlayer.isDeadOrDying() || serverPlayer.getRemovalReason() == Entity.RemovalReason.KILLED)
+            return serverPlayer.isSpectator() || serverPlayer.level().getGameRules().get(GameRules.KEEP_INVENTORY);
+        return !serverPlayer.isRemoved() || serverPlayer.getRemovalReason() == Entity.RemovalReason.CHANGED_DIMENSION;
     }
 
     /**
