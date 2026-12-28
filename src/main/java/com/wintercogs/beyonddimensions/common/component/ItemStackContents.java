@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.common.component;
 
 import com.mojang.serialization.Codec;
+import com.wintercogs.beyonddimensions.util.BDSaveData;
 import com.wintercogs.beyonddimensions.util.CodecHelper;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -10,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 
 public record ItemStackContents(NonNullList<ItemStack> contents)
 {
-    public static final Codec<ItemStackContents> CODEC = CodecHelper.nonNullListMutableCodecOf(ItemStack.OPTIONAL_CODEC, ItemStack.EMPTY)
+    public static final Codec<ItemStackContents> CODEC = CodecHelper.nonNullListMutableCodecOf(BDSaveData.STACK_OR_ERROR, ItemStack.EMPTY)
             .xmap(ItemStackContents::new, ItemStackContents::contents);
 
     public static final StreamCodec<RegistryFriendlyByteBuf, ItemStackContents> STREAM_CODEC =

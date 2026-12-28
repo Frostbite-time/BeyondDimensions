@@ -7,37 +7,19 @@ import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import com.wintercogs.beyonddimensions.util.BDMath;
 import net.neoforged.neoforge.transfer.TransferPreconditions;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
-import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
-
-// TODO: 能量插入与提取跨多槽，目前实现为记录整个容器，后续应该将快照记录内聚到StackHandler，等什么时候我有空...
+/**
+ * 将 {@link StackHandler} 中的能量暴露为 {@link EnergyHandler}，支持事务回滚
+ */
 public class EnergyStackTypedHandler implements EnergyHandler
 {
     private final StackHandler handlerStorage;
-    private final ArrayList<StackJournal> snapshotJournals;
 
     public EnergyStackTypedHandler(StackHandler handlerStorage)
     {
         this.handlerStorage = handlerStorage;
-        this.snapshotJournals = new ArrayList<>(handlerStorage.getSlots());
-        for (int i = 0; i < handlerStorage.getSlots(); i++)
-        {
-            snapshotJournals.add(new StackJournal(i));
-        }
-    }
-
-    /**
-     * 每次实际更改前记录所有槽位
-     */
-    private void updateSnapshots(TransactionContext transaction)
-    {
-        for (StackJournal journal : snapshotJournals)
-        {
-            journal.updateSnapshots(transaction);
-        }
     }
 
     @Override
@@ -102,61 +84,48 @@ public class EnergyStackTypedHandler implements EnergyHandler
         return sum;
     }
 
+    /**
+     * 先并入已有的能量，再使用空槽位；只记录实际改变的槽位
+     */
     @Override
     public int insert(int amount, @NotNull TransactionContext transaction)
     {
         TransferPreconditions.checkNonNegative(amount);
-        if (amount == 0) return 0;
 
-        KeyAmount simulatedLeft = handlerStorage.insert(EnergyStackKey.INSTANCE, amount, true);
-        long simulatedInserted = amount - simulatedLeft.amount();
-        if (simulatedInserted <= 0L) return 0;
+        int inserted = insertInto(amount, false, transaction);
+        return inserted + insertInto(amount - inserted, true, transaction);
+    }
 
-        updateSnapshots(transaction);
+    private int insertInto(int amount, boolean emptySlots, TransactionContext transaction)
+    {
+        int left = amount;
+        for (int slot = 0; slot < handlerStorage.getSlots() && left > 0; slot++)
+        {
+            KeyAmount content = handlerStorage.getStackBySlot(slot);
+            if (emptySlots ? !content.isEmpty() : !(content.key() instanceof EnergyStackKey)) continue;
+            if (handlerStorage.insert(slot, EnergyStackKey.INSTANCE, left, true).amount() >= left) continue;
 
-        KeyAmount left = handlerStorage.insert(EnergyStackKey.INSTANCE, amount, false);
-        long inserted = amount - left.amount();
-        return BDMath.clampLongToInt(Math.max(0L, inserted));
+            handlerStorage.recordSlot(slot, transaction);
+            left = BDMath.clampLongToInt(handlerStorage.insert(slot, EnergyStackKey.INSTANCE, left, false).amount());
+        }
+        return amount - left;
     }
 
     @Override
     public int extract(int amount, @NotNull TransactionContext transaction)
     {
         TransferPreconditions.checkNonNegative(amount);
-        if (amount == 0) return 0;
 
-        KeyAmount simulated = handlerStorage.extract(EnergyStackKey.INSTANCE, amount, true, false);
-        if (simulated.isEmpty() || simulated.amount() <= 0L) return 0;
-
-        updateSnapshots(transaction);
-
-        KeyAmount taken = handlerStorage.extract(EnergyStackKey.INSTANCE, amount, false, false);
-        return BDMath.clampLongToInt(Math.max(0L, taken.amount()));
-    }
-
-    // ---- Per-slot journal for transaction support ----
-
-    private class StackJournal extends SnapshotJournal<KeyAmount>
-    {
-        private final int slotIndex;
-
-        StackJournal(int slotIndex)
+        int left = amount;
+        for (int slot = 0; slot < handlerStorage.getSlots() && left > 0; slot++)
         {
-            this.slotIndex = slotIndex;
-        }
+            KeyAmount content = handlerStorage.getStackBySlot(slot);
+            if (content.isEmpty() || !(content.key() instanceof EnergyStackKey)) continue;
+            if (handlerStorage.extract(slot, left, true).amount() <= 0L) continue;
 
-        @Override
-        protected KeyAmount createSnapshot()
-        {
-            return handlerStorage.getStackBySlot(slotIndex);
+            handlerStorage.recordSlot(slot, transaction);
+            left -= BDMath.clampLongToInt(handlerStorage.extract(slot, left, false).amount());
         }
-
-        @Override
-        protected void revertToSnapshot(KeyAmount snapshot)
-        {
-            if (snapshot == null) return;
-
-            handlerStorage.setStackDirectly(slotIndex, snapshot.key(), snapshot.amount());
-        }
+        return amount - left;
     }
 }

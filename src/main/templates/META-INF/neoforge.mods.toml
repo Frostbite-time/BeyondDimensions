@@ -80,6 +80,62 @@ description='''${mod_description}'''
     ordering="NONE"
     side="BOTH"
 
+[[dependencies.${mod_id}]]
+    modId="compixel"
+    type="required"
+    versionRange="${compixel_version_range}"
+    ordering="AFTER"
+    side="BOTH"
+
+# 只需 Kotlin 运行库，不依赖 KFF 的特定 API，因此不限制其版本。
+# 保持 optional 以兼容 Kotlin for Forge 之外的其他 Kotlin 运行时模组。
+[[dependencies.${mod_id}]]
+    modId="kotlinforforge"
+    type="optional"
+    ordering="AFTER"
+    side="BOTH"
+    # 发布时 mc-publish 按项目名关联前置，KFF 在 CurseForge 上的项目名与 modId 不同
+    [dependencies.${mod_id}.mc-publish]
+        curseforge="kotlin-for-forge"
+
+# 可选联动，版本范围在 gradle.properties 里维护。
+[[dependencies.${mod_id}]]
+    modId="jei"
+    type="optional"
+    versionRange="${jei_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="jade"
+    type="optional"
+    versionRange="${jade_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="ae2"
+    type="optional"
+    versionRange="${ae_version_range}"
+    ordering="NONE"
+    side="BOTH"
+    [dependencies.${mod_id}.mc-publish]
+        curseforge="applied-energistics-2"
+
+[[dependencies.${mod_id}]]
+    modId="mekanism"
+    type="optional"
+    versionRange="${mekanism_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="curios"
+    type="optional"
+    versionRange="${curios_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
 # Features are specific properties of the game environment, that you may want to declare you require. This example declares
 # that your mod requires GL version 3.2 or higher. Other features will be added. They are side aware so declaring this won't
 # stop your mod loading on the server for example.

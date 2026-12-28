@@ -8,11 +8,10 @@ import com.wintercogs.beyonddimensions.integration.module.ae2.datagen.AE2ModuleM
 import com.wintercogs.beyonddimensions.integration.module.ae2.datagen.AE2ModuleRecipeProvider;
 import com.wintercogs.beyonddimensions.integration.module.ae2.init.AE2ModuleItems;
 import com.wintercogs.beyonddimensions.integration.module.ae2.me.CellHandler;
-import net.minecraft.core.RegistrySetBuilder;
-import net.minecraft.data.recipes.RecipeProvider;
 import net.minecraft.world.item.CreativeModeTab;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.data.event.DatapackRegistryGatherer;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 
 @BDIntegrationModule(modId = OtherModIds.AE2)
@@ -44,14 +43,14 @@ public class AE2Module implements IIntegrationModule
 
 
     @Override
-    public void addReloadableRegistryEntries(RegistrySetBuilder registrySetBuilder)
+    public void onRegistryEntriesDatagen(DatapackRegistryGatherer gatherer)
     {
-        registrySetBuilder.add(RecipeProvider.asBootstrap(AE2ModuleRecipeProvider::new));
+        gatherer.recipe(AE2ModuleRecipeProvider::new);
     }
 
     @Override
     public void onDatagen(GatherDataEvent.Client event)
     {
-        event.getGenerator().addProvider(true, new AE2ModuleModelProvider(event.getGenerator().getPackOutput()));
+        event.addProvider(AE2ModuleModelProvider::new);
     }
 }

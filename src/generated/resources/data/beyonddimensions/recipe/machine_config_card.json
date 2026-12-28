@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "minecraft:redstone",
+    "B": "minecraft:paper",
+    "C": "beyonddimensions:space_time_bar"
+  },
+  "pattern": [
+    " A ",
+    "BCB",
+    " A "
+  ],
+  "result": {
+    "id": "beyonddimensions:machine_config_card"
+  }
+}

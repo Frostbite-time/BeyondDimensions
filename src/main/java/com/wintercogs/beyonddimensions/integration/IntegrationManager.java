@@ -1,11 +1,11 @@
 package com.wintercogs.beyonddimensions.integration;
 
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.world.item.CreativeModeTab;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.data.event.DatapackRegistryGatherer;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 
 import java.util.ArrayList;
@@ -31,10 +31,12 @@ public final class IntegrationManager
         }
         commonBootstrapped = true;
 
+        IntegrationSwitches.logStartupSummary();
+
         ACTIVE_COMMON_MODULES.clear();
         for (ModuleSpec spec : ModuleRegistry.commonModules())
         {
-            if (!ModPresence.isLoaded(spec.modId()))
+            if (!isSpecEnabled(spec))
             {
                 continue;
             }
@@ -63,7 +65,7 @@ public final class IntegrationManager
         ACTIVE_CLIENT_MODULES.clear();
         for (ModuleSpec spec : ModuleRegistry.clientModules())
         {
-            if (!ModPresence.isLoaded(spec.modId()))
+            if (!isSpecEnabled(spec))
             {
                 continue;
             }
@@ -79,6 +81,22 @@ public final class IntegrationManager
         }
 
         modBus.addListener(IntegrationManager::onClientSetup);
+    }
+
+    private static boolean isSpecEnabled(ModuleSpec spec)
+    {
+        if (!ModPresence.isLoaded(spec.modId()))
+        {
+            return false;
+        }
+        for (String required : spec.requires())
+        {
+            if (!ModPresence.isLoaded(required))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void onCommonSetup(FMLCommonSetupEvent event)
@@ -121,11 +139,11 @@ public final class IntegrationManager
         }
     }
 
-    public static void addReloadableRegistryEntries(RegistrySetBuilder registrySetBuilder)
+    public static void onRegistryEntriesDatagen(DatapackRegistryGatherer gatherer)
     {
         for (IIntegrationModule module : ACTIVE_COMMON_MODULES)
         {
-            module.addReloadableRegistryEntries(registrySetBuilder);
+            module.onRegistryEntriesDatagen(gatherer);
         }
     }
 

@@ -1,7 +1,9 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.147'
+    id 'net.neoforged.moddev' version '2.0.152'
+    id 'org.jetbrains.kotlin.jvm' version '2.4.10'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.10'
     id 'idea'
 }
 
@@ -19,6 +21,18 @@ group = mod_group_id
 
 repositories {
     mavenCentral()
+    google()
+    // CompixelUI 只发布在这个仓库；不向其他仓库查询，它们不可用时也不会让构建失败
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'CompixelUI'
+                // 本地开发可以用 -Pcompixel_repository=<Maven 目录> 覆盖
+                url = uri(providers.gradleProperty('compixel_repository').orElse('https://maven.wintercogs.com/releases').get())
+            }
+        }
+        filter { includeGroup 'dev.compixel' }
+    }
     maven {
         url = "https://maven.blamejared.com"
     }
@@ -66,8 +80,12 @@ base {
     archivesName = "${mod_id}-${minecraft_version}-neoforge"
 }
 
-// Minecraft 26.3 uses Java 25.
+// Minecraft 26.4 使用 Java 25
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+kotlin.jvmToolchain(25)
+
+// 发布时附带源码包，引用 BD 的项目在 IDE 里能直接看到原始代码
+java.withSourcesJar()
 
 neoForge {
     // Specify the version of NeoForge to use.
@@ -81,13 +99,14 @@ neoForge {
     runs {
         client {
             client()
-
+            jvmArguments = ['-Xms6G','-Xmx8G']
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         server {
             server()
+            jvmArguments = ['-Xms6G','-Xmx8G']
             programArgument ''
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
@@ -143,8 +162,7 @@ sourceSets {
             srcDir 'src/generated/resources'
         }
         java {
-            // Curios尚未兼容新版配置API；RS与通用拼音搜索暂无26.3版本。
-            exclude 'com/wintercogs/beyonddimensions/integration/module/curios/**'
+            // RS 与通用拼音搜索暂无 26.4 版本，源码保留但不参与编译。
             exclude 'com/wintercogs/beyonddimensions/integration/module/jech/**'
             exclude 'com/wintercogs/beyonddimensions/integration/module/rs/**'
         }
@@ -160,6 +178,16 @@ configurations {
 }
 
 dependencies {
+
+    // CompixelUI 单独安装：26.x 的开发运行把依赖放在应用类路径上，看不到模组内嵌的 Kotlin，所以直接加入标准库，不用 Kotlin for Forge；
+    // 标准版写进发布的 POM，引用 BD 的项目会自动带上它
+    implementation "dev.compixel:compixel-neoforge-26.4:${compixel_version}"
+    compileOnly "org.jetbrains.kotlin:kotlin-stdlib:2.4.10"
+    compileOnly "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+    localRuntime "org.jetbrains.kotlin:kotlin-stdlib:2.4.10"
+    localRuntime "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2"
+    localRuntime "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3"
+
     // 引入对拼音库的依赖 并将其打包到模组
     jarJar(implementation group: 'com.github.promeg', name: 'tinypinyin', version: '2.0.3') {
         version {
@@ -168,30 +196,28 @@ dependencies {
         }
     }
 
+    // 通用机械 以便使用化学品存储
+    compileOnly "mekanism:Mekanism:${mekanism_version}"
+    localRuntime "mekanism:Mekanism:${mekanism_version}"
+
     // JEI支持
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-    runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-
-    // 饰品栏支持
-    //compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
-    //runtimeOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}"
-
-    // 通用拼音搜索-在安装时优先使用它的拼音处理 不启用runtime：会导致runServer失败
-    //compileOnly "curse.maven:just-enough-characters-250702:8136581"
-
-    // GuideMe
-    //runtimeOnly "curse.maven:guideme-1173950:7929350"
-    // AE支持
-    compileOnly "org.appliedenergistics:appliedenergistics2:${ae_version}"
-    runtimeOnly "org.appliedenergistics:appliedenergistics2:${ae_version}"
-
-    // RS支持
-    //compileOnly "curse.maven:refined-storage-243076:8032789"
-    //runtimeOnly "curse.maven:refined-storage-243076:8032789"
+    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
 
     // Jade支持
     compileOnly "maven.modrinth:jade:${jade_version}"
-    runtimeOnly "maven.modrinth:jade:${jade_version}"
+    localRuntime "maven.modrinth:jade:${jade_version}"
+
+    // AE支持
+    compileOnly "org.appliedenergistics:appliedenergistics2:${ae_version}"
+    localRuntime "org.appliedenergistics:appliedenergistics2:${ae_version}"
+
+    // 饰品栏支持
+    compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
+    localRuntime "top.theillusivec4.curios:curios-neoforge:${curios_version}"
+
+    // 在本模组的UI禁用IPN 不启用runtime
+    compileOnly "maven.modrinth:inventory-profiles-next:neoforge-26.4-2.3.9"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -200,14 +226,19 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
     var replaceProperties = [
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
-            neo_version            : neo_version,
             neo_version_range      : neo_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,
             mod_version            : mod_version,
             mod_authors            : mod_authors,
-            mod_description        : mod_description
+            mod_description        : mod_description,
+            compixel_version_range : compixel_version_range,
+            jei_version_range      : jei_version_range,
+            jade_version_range     : jade_version_range,
+            ae_version_range       : ae_version_range,
+            mekanism_version_range : mekanism_version_range,
+            curios_version_range   : curios_version_range
     ]
     inputs.properties replaceProperties
     expand replaceProperties
@@ -236,16 +267,19 @@ tasks.named('processResources', ProcessResources).configure {
 // To avoid having to run "generateModMetadata" manually, make it run on every project reload
 neoForge.ideSyncTask generateModMetadata
 
-// Example configuration to allow publishing using the maven-publish plugin
+// 发布到 wintercogs Maven：模组 jar、源码包与 POM。上传凭据读 Gradle 属性 wintercogsUsername 与 wintercogsPassword
 publishing {
     publications {
         register('mavenJava', MavenPublication) {
+            artifactId = base.archivesName.get()
             from components.java
         }
     }
     repositories {
         maven {
-            url "file://${project.projectDir}/repo"
+            name = 'wintercogs'
+            url = 'https://maven.wintercogs.com/releases'
+            credentials(PasswordCredentials)
         }
     }
 }

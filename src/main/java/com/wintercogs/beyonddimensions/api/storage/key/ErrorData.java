@@ -47,6 +47,28 @@ public final class ErrorData
     }
 
     /**
+     * 把读档时解析不了的物品堆叠封装成错误数据，数量不变；存进网络后，原模组装回时会自动还原
+     */
+    public static ItemStack wrapStack(Tag raw)
+    {
+        if (!(raw instanceof CompoundTag tag) || tag.getStringOr("id", "").isEmpty())
+            return wrap(raw).copyStackWithCount(1);
+
+        // 换成资源键的写法，还原时才认得
+        String id = tag.getStringOr("id", "");
+        CompoundTag key = new CompoundTag();
+        key.putString("type", ItemStackKey.ID.toString());
+        key.putString("item", id);
+        if (tag.contains("components"))
+            key.put("components", tag.getCompoundOrEmpty("components").copy());
+        key.putString(SOURCE, id);
+        ItemStack stack = wrap(key).copyStackWithCount(1);
+        stack.setCount(Math.clamp(tag.getIntOr("count", 1), 1, stack.getMaxStackSize()));
+        LOGGER.warn("Kept an unparsable item stack as error data: {}", id);
+        return stack;
+    }
+
+    /**
      * 错误数据封装的原始数据；其他资源返回 null
      */
     public static @Nullable Tag raw(IStackKey<?> key)
@@ -108,12 +130,7 @@ public final class ErrorData
         }
         try
         {
-            CompoundTag described = new CompoundTag();
-            described.putString("type", key.getTypeId().toString());
-            // 资源 id 显示在错误数据的提示里，让玩家知道丢了什么
-            described.putString(SOURCE, key.getSourceId().toString());
-            described.putString("unsaved", key.toString());
-            Tag tag = IStackKey.CODEC.encodeStart(ops, wrap(described)).getOrThrow();
+            Tag tag = IStackKey.CODEC.encodeStart(ops, describeUnsaved(key)).getOrThrow();
             LOGGER.error("Could not save stored resource {}, kept it as error data: {}", key, reason);
             return new Saved(tag, false);
         }
@@ -122,6 +139,28 @@ public final class ErrorData
             LOGGER.error("Could not save stored resource {} even as error data, skipped it: {}", key, reason, e);
             return null;
         }
+    }
+
+    /**
+     * 保存时编码不了的物品堆叠：记下类型、资源 id 与描述，封装成错误数据，数量不变
+     */
+    public static ItemStack wrapUnsaved(ItemStack stack, String reason)
+    {
+        ItemStackKey key = new ItemStackKey(stack);
+        LOGGER.error("Could not save item stack {}, kept it as error data: {}", key, reason);
+        ItemStack wrapped = describeUnsaved(key).copyStackWithCount(1);
+        wrapped.setCount(Math.clamp(stack.getCount(), 1, wrapped.getMaxStackSize()));
+        return wrapped;
+    }
+
+    private static ItemStackKey describeUnsaved(IStackKey<?> key)
+    {
+        CompoundTag described = new CompoundTag();
+        described.putString("type", key.getTypeId().toString());
+        // 资源 id 显示在错误数据的提示里，让玩家知道丢了什么
+        described.putString(SOURCE, key.getSourceId().toString());
+        described.putString("unsaved", key.toString());
+        return wrap(described);
     }
 
     /**

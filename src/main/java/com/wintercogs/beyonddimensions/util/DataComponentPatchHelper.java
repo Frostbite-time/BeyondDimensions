@@ -70,7 +70,7 @@ public class DataComponentPatchHelper
             return EMPTY_BYTES;
         }
 
-        // 1) patch -> NBT（RegistryOps<Tag>）
+        // 1) 补丁 -> NBT（RegistryOps<Tag>）
         Tag root = DataComponentPatch.CODEC.encodeStart(
                 registries.createSerializationContext(NbtOps.INSTANCE),
                 patch

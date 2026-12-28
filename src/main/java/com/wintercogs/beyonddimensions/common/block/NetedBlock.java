@@ -4,7 +4,6 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.common.block.entity.NetedBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
@@ -36,7 +35,7 @@ public class NetedBlock extends Block
                 {
                     if (blockEntity.getNetId() == -1)
                     {
-                        DimensionsNet net = DimensionsNet.getNetFromPlayer(player);
+                        DimensionsNet net = DimensionsNet.getPrimaryNetFromPlayer(player);
                         if (net != null)
                         {
                             if (net.isManager(player))
@@ -66,7 +65,7 @@ public class NetedBlock extends Block
             {
                 if (blockEntity.getNetId() < 0)
                 {
-                    DimensionsNet net = DimensionsNet.getNetFromPlayer(player);
+                    DimensionsNet net = DimensionsNet.getPrimaryNetFromPlayer(player);
                     if (net != null)
                     {
                         if (net.isManager(player))
@@ -108,15 +107,5 @@ public class NetedBlock extends Block
             }
         }
         return InteractionResult.SUCCESS;
-    }
-
-    @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston)
-    {
-        if (level.getBlockEntity(pos) instanceof NetedBlockEntity blockEntity)
-        {
-            blockEntity.clearNetId();
-        }
-        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 }

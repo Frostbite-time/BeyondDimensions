@@ -7,11 +7,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.SlotProvider;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CookingFuel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProviders;
+import net.minecraft.world.level.storage.loot.providers.number.floats.ResolvableFloat;
 import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.loot.NeoForgeLootContextParams;
@@ -36,16 +40,42 @@ public class ItemStackHelper
         {
             return 0;
         }
-        LootContext context = new LootContext.Builder(
+        LootContext context = fuelContext(serverLevel, stack, blockEntity, blockEntity.getBlockState(), container);
+        return ResolvableInt.getFromItem(stack, DataComponents.COOKING_FUEL, CookingFuel::burnTime, context, 0);
+    }
+
+    /**
+     * 查询燃料的冶炼速度倍率。高炉与烟熏炉的双倍速度由原版数据按方块判断，
+     * 因此以对应的原版方块查询，数据包的改动照常生效
+     *
+     * @param stack       燃料；能量与熔岩没有物品，传入空堆叠，得到原版燃料的默认倍率
+     * @param counterpart 与机器对应的原版方块
+     * @return 倍率，总是大于0
+     */
+    public static float getFuelSpeed(ItemStack stack, BlockEntity blockEntity, Block counterpart, SlotProvider container)
+    {
+        if (!(blockEntity.getLevel() instanceof ServerLevel serverLevel))
+        {
+            return 1.0F;
+        }
+        LootContext context = fuelContext(serverLevel, stack, blockEntity, counterpart.defaultBlockState(), container);
+        float speed = stack.isEmpty()
+                ? ResolvableFloat.fromKey(ContextFloatProviders.COOKING_DEFAULT_SPEED_MULTIPLIER).get(context, 1.0F)
+                : ResolvableFloat.getFromItem(stack, DataComponents.COOKING_FUEL, CookingFuel::speedMultiplier, context, 1.0F);
+        return speed > 0.0F ? speed : 1.0F;
+    }
+
+    private static LootContext fuelContext(ServerLevel serverLevel, ItemStack stack, BlockEntity blockEntity, BlockState state, SlotProvider container)
+    {
+        return new LootContext.Builder(
                 new LootParams.Builder(serverLevel)
-                        .withParameter(LootContextParams.BLOCK_STATE, blockEntity.getBlockState())
+                        .withParameter(LootContextParams.BLOCK_STATE, state)
                         .withParameter(LootContextParams.BLOCK_ENTITY, blockEntity)
                         .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(blockEntity.getBlockPos()))
                         .withParameter(LootContextParams.CONTAINER, container)
                         .withOptionalParameter(NeoForgeLootContextParams.QUERIED_STACK, stack)
                         .create(LootContextParamSets.CONTAINER_PROCESS))
                 .create(Optional.empty());
-        return ResolvableInt.getFromItem(stack, DataComponents.COOKING_FUEL, CookingFuel::burnTime, context, 0);
     }
 
     /**

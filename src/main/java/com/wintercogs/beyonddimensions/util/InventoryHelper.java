@@ -2,6 +2,7 @@ package com.wintercogs.beyonddimensions.util;
 
 import com.wintercogs.beyonddimensions.integration.ModPresence;
 import com.wintercogs.beyonddimensions.integration.OtherModIds;
+import com.wintercogs.beyonddimensions.integration.module.curios.CuriosAccess;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -11,6 +12,19 @@ import org.jspecify.annotations.Nullable;
 
 public class InventoryHelper
 {
+    /**
+     * 按对象本身比较：同一种设备的另一份堆叠不能让旧菜单继续有效。
+     */
+    public static boolean containsExactStack(Player player, ItemStack stack)
+    {
+        if (stack == null || stack.isEmpty()) return false;
+        Inventory inventory = player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); i++)
+            if (inventory.getItem(i) == stack) return true;
+        return ModPresence.isLoaded(OtherModIds.CURIOS)
+                && CuriosAccess.findFirst(player, candidate -> candidate == stack) != null;
+    }
+
     /**
      * 尝试将传入的物品堆叠插入玩家背包，会修改传入的堆叠。
      * <p>返回的堆叠与传入堆叠为同一引用。
@@ -107,14 +121,7 @@ public class InventoryHelper
         }
 
         if (itemStack == null && ModPresence.isLoaded(OtherModIds.CURIOS))
-        {
-//            itemStack = CuriosApi.getCuriosInventory(player)
-//                    .flatMap(iCuriosItemHandler ->
-//                            iCuriosItemHandler.findFirstCurio(stack -> stack.is(item))
-//                    )
-//                    .map(SlotResult::stack)
-//                    .orElse(null);
-        }
+            itemStack = CuriosAccess.findFirst(player, stack -> stack.is(item));
 
         return itemStack;
     }

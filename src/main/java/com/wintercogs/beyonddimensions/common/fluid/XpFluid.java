@@ -1,27 +1,32 @@
 package com.wintercogs.beyonddimensions.common.fluid;
 
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 
-public abstract class XpFluid extends BaseFlowingFluid
+import java.util.function.Supplier;
+
+/**
+ * 经验流体。源与流动从 26.4 起是同一种流体的不同状态
+ */
+public class XpFluid extends BaseFlowingFluid
 {
-    protected XpFluid(Properties properties)
+    public XpFluid(Properties properties, Supplier<? extends LiquidBlock> block)
     {
-        super(properties);
+        super(properties, block);
     }
 
-    public static class Source extends BaseFlowingFluid.Source
+    // 与水的推力相同
+    @Override
+    public double getFlowScale(Level level)
     {
-        public Source(Properties properties)
-        {
-            super(properties);
-        }
+        return 0.014D;
     }
 
-    public static class Flowing extends BaseFlowingFluid.Flowing
+    @Override
+    protected int getDropOff(LevelReader level)
     {
-        public Flowing(Properties properties)
-        {
-            super(properties);
-        }
+        return 2;
     }
 }

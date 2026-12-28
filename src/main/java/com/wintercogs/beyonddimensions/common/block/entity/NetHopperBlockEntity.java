@@ -1,18 +1,23 @@
 package com.wintercogs.beyonddimensions.common.block.entity;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
+import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.handler.impl.StackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
-import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDBlockEntities;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
-import com.wintercogs.beyonddimensions.common.machine.*;
+import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
+import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
+import com.wintercogs.beyonddimensions.common.machine.setting.*;
 import com.wintercogs.beyonddimensions.common.menu.NetHopperMenu;
 import com.wintercogs.beyonddimensions.util.ItemStackHelper;
+import com.wintercogs.beyonddimensions.util.BDSaveData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.MenuProvider;
@@ -31,8 +36,8 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.fluids.FluidInstance;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,12 +57,62 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
         }
     };
 
-    public FilterMode filterMode = FilterMode.BLACK;
-    public HopperItemMode hopperItemMode = HopperItemMode.ALLOW;
-    public HopperFluidMode hopperFluidMode = HopperFluidMode.DENY;
-    public HopperNBTMode hopperNBTMode = HopperNBTMode.DENY;
-    public HopperXpMode hopperXpMode = HopperXpMode.DENY;
-    public HopperRangeMode hopperRangeMode = HopperRangeMode.RADIUS_MID;
+    private static final String FILTERS = "filters";
+
+    @Override
+    public MachineType machineType()
+    {
+        return BDMachineTypes.NET_HOPPER.get();
+    }
+
+    public FilterMode filterMode()
+    {
+        return setting(BDMachineSettings.FILTER.get());
+    }
+
+    public HopperItemMode hopperItemMode()
+    {
+        return setting(BDMachineSettings.COLLECT_ITEMS.get());
+    }
+
+    public HopperFluidMode hopperFluidMode()
+    {
+        return setting(BDMachineSettings.COLLECT_FLUIDS.get());
+    }
+
+    public HopperNBTMode hopperNBTMode()
+    {
+        return setting(BDMachineSettings.COLLECT_COMPONENTS.get());
+    }
+
+    public HopperXpMode hopperXpMode()
+    {
+        return setting(BDMachineSettings.COLLECT_EXPERIENCE.get());
+    }
+
+    public HopperRangeMode hopperRangeMode()
+    {
+        return setting(BDMachineSettings.RANGE.get());
+    }
+
+    /**
+     * 配置卡连同过滤槽一起复制
+     */
+    @Override
+    public void exportConfig(CompoundTag config, HolderLookup.Provider registries)
+    {
+        super.exportConfig(config, registries);
+        config.put(FILTERS, filterSlots.serializeNBT(registries));
+    }
+
+    @Override
+    public void applyConfig(CompoundTag config, HolderLookup.Provider registries)
+    {
+        super.applyConfig(config, registries);
+        if (config.get(FILTERS) instanceof CompoundTag)
+            filterSlots.deserializeNBT(registries, config.getCompoundOrEmpty(FILTERS));
+        setChanged();
+    }
 
     private List<ItemEntity> itemEntities = new ArrayList<>();
     private List<ExperienceOrb> xpEntities = new ArrayList<>();
@@ -77,7 +132,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
     @Override
     public int getTicksPerWork()
     {
-        return switch (hopperRangeMode)
+        return switch (hopperRangeMode())
         {
             case RADIUS_LOWEST -> 5;
             case RADIUS_LOW -> 10;
@@ -92,9 +147,9 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
     public void workStart()
     {
         AABB searchArea = getSearchArea();
-        if (hopperItemMode == HopperItemMode.ALLOW)
+        if (hopperItemMode() == HopperItemMode.ALLOW)
             refreshItemEntityCache(searchArea);
-        if (hopperXpMode == HopperXpMode.ALLOW)
+        if (hopperXpMode() == HopperXpMode.ALLOW)
             refreshXpEntityCache(searchArea);
     }
 
@@ -104,7 +159,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
         UnifiedStorage storage = getNet().getUnifiedStorage(); // getNet已在shouldWork完成null检查
 
         // 开始收集物品
-        if (hopperItemMode == HopperItemMode.ALLOW)
+        if (hopperItemMode() == HopperItemMode.ALLOW)
         {
             for (ItemEntity itemEntity : itemEntities)
             {
@@ -126,7 +181,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
         }
 
         // 开始收集掉落物
-        if (hopperXpMode == HopperXpMode.ALLOW)
+        if (hopperXpMode() == HopperXpMode.ALLOW)
         {
             for (ExperienceOrb orb : xpEntities)
             {
@@ -149,7 +204,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
         }
 
         // 开始抽取流体
-        if (hopperFluidMode == HopperFluidMode.ALLOW)
+        if (hopperFluidMode() == HopperFluidMode.ALLOW)
         {
             fluidCollect(getSearchArea());
         }
@@ -157,10 +212,10 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
 
     private AABB getSearchArea()
     {
-        if (hopperRangeMode != HopperRangeMode.CHUNK_MODE)
+        if (hopperRangeMode() != HopperRangeMode.CHUNK_MODE)
         {
             //更正半径
-            int radius = switch (hopperRangeMode)
+            int radius = switch (hopperRangeMode())
             {
                 case RADIUS_LOWEST -> 2;
                 case RADIUS_LOW -> 3;
@@ -192,7 +247,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
             int maxZ = minZ + 15;         // 区块最大Z
             // 获取整个世界的Y轴范围
             int minY = level.getMinY();
-            int maxY = level.getMaxY();
+            int maxY = level.getMaxY() + 1;
             // 创建区块边界框
             return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
         }
@@ -207,7 +262,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
                 searchArea,
                 itemEntity -> {
                     // NBT过滤
-                    if (hopperNBTMode == HopperNBTMode.DENY)
+                    if (hopperNBTMode() == HopperNBTMode.DENY)
                     {
                         return !ItemStackHelper.hasExtraComponents(itemEntity.getItem());
                     }
@@ -259,7 +314,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
 
                     // 计算提取量（mB）
                     int amount = fluidState.isSource()
-                            ? FluidType.BUCKET_VOLUME
+                            ? FluidInstance.BUCKET_VOLUME
                             : 0;
 
                     FluidStack extracted = new FluidStack(fluidState.getType(), amount);
@@ -292,59 +347,22 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
 
     private boolean matchesFilter(IStackKey<?> otherStack)
     {
-        switch (filterMode)
-        {
-            case BLACK ->
-            {
-                for (KeyAmount stack : filterSlots.getStorage())
-                {
-                    if (stack.key().isSame(otherStack))
-                        return false;
-                }
-                return true;
-            }
-            case WHITE ->
-            {
-                for (KeyAmount stack : filterSlots.getStorage())
-                {
-                    if (stack.key().isSame(otherStack))
-                        return true;
-                }
-                return false;
-            }
-            case IGNORE ->
-            {
-                return true;
-            }
-
-        }
-        return false;
+        boolean fuzzy = setting(BDMachineSettings.FILTER_FUZZY.get()) == FuzzyMode.ENABLE;
+        return filterMode().passes(filterSlots.getStorage(), otherStack, fuzzy);
     }
 
     @Override
     protected void loadAdditional(@NotNull ValueInput input)
     {
         super.loadAdditional(input);
-        filterSlots.deserializeNBT(input.lookup(), input.read("filter_slots", net.minecraft.nbt.CompoundTag.CODEC).orElseGet(net.minecraft.nbt.CompoundTag::new));
-        filterMode = FilterMode.valueOf(input.getStringOr("filter_type", FilterMode.BLACK.name()));
-        hopperFluidMode = HopperFluidMode.valueOf(input.getStringOr("hopper_fluid_mode", HopperFluidMode.DENY.name()));
-        hopperNBTMode = HopperNBTMode.valueOf(input.getStringOr("hopper_nbt_mode", HopperNBTMode.DENY.name()));
-        hopperRangeMode = HopperRangeMode.valueOf(input.getStringOr("hopper_range_mode", HopperRangeMode.RADIUS_MID.name()));
-        hopperItemMode = HopperItemMode.valueOf(input.getStringOr("hopper_item_model", HopperItemMode.ALLOW.name()));
-        hopperXpMode = HopperXpMode.valueOf(input.getStringOr("hopper_xp_mode", HopperXpMode.DENY.name()));
+        filterSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "filter_slots"));
     }
 
     @Override
     protected void saveAdditional(@NotNull ValueOutput output)
     {
         super.saveAdditional(output);
-        output.store("filter_slots", net.minecraft.nbt.CompoundTag.CODEC, filterSlots.serializeNBT(lookupProvider()));
-        output.putString("filter_type", filterMode.name());
-        output.putString("hopper_fluid_mode", hopperFluidMode.name());
-        output.putString("hopper_nbt_mode", hopperNBTMode.name());
-        output.putString("hopper_range_mode", hopperRangeMode.name());
-        output.putString("hopper_item_model", hopperItemMode.name());
-        output.putString("hopper_xp_mode", hopperXpMode.name());
+        output.store("filter_slots", CompoundTag.CODEC, filterSlots.serializeNBT(lookupProvider()));
     }
 
     @Override

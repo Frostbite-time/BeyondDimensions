@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.common.block;
 
 import com.wintercogs.beyonddimensions.common.block.entity.NetHopperBlockEntity;
+import com.wintercogs.beyonddimensions.util.MenuOpener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -49,7 +50,7 @@ public class NetHopperBlock extends BaseMachineBlock
         if (!level.isClientSide() && !player.isShiftKeyDown())
         {
             NetHopperBlockEntity blockEntity = (NetHopperBlockEntity) level.getBlockEntity(pos);
-            player.openMenu(blockEntity, pos);
+            MenuOpener.open(player, blockEntity, pos);
         }
         return InteractionResult.SUCCESS;
     }

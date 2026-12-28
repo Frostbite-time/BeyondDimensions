@@ -9,11 +9,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.ErrorData;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
-import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
-import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
-import com.wintercogs.beyonddimensions.common.init.BDItems;
-import com.wintercogs.beyonddimensions.common.item.MatterCompressionBall;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
@@ -21,8 +17,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.tags.TagKey;
-import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -53,9 +49,39 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     protected final Map<IStackKey<?>, Long> storage = new HashMap<>();
     protected final ArrayList<IStackKey<?>> slotIndex = new ArrayList<>();
     protected final Map<IStackKey<?>, Integer> posMap = new HashMap<>();
+    /**
+     * 对外输出用的堆叠（能力按槽位读取时使用），首次读取时才建立，见 {@link #getOutStackByKey}
+     */
     protected final Map<IStackKey<?>, Object> key2stackMap = new HashMap<>();
     protected final Map<Identifier, TypeBucket> type2buckets = new HashMap<>();
+    /**
+     * 标签索引，首次按标签取出时才建立，标签重载后重建；读取请用 {@link #tagIndex()}
+     */
     protected final Multimap<TagKey<?>, IStackKey<?>> tag2stackMap = HashMultimap.create();
+
+    /* ---------- 模糊匹配索引：(类型, 模糊分组) → 变体，按加入顺序 ---------- */
+    private record FuzzyGroup(Identifier type, Object group)
+    {
+        static FuzzyGroup of(IStackKey<?> key)
+        {
+            return new FuzzyGroup(key.getTypeId(), key.fuzzyGroup());
+        }
+    }
+
+    private final Map<FuzzyGroup, TreeMap<Long, IStackKey<?>>> fuzzyIndex = new HashMap<>();
+    /**
+     * 每个键加入时的序号。变体按它排序，事务回滚时还原序号，数量相同的变体先后不变
+     */
+    private final Map<IStackKey<?>, Long> joinOrder = new HashMap<>();
+    private long nextJoinOrder;
+
+    /* ---------- 标签索引的代次：标签重载时加一，各存储的标签索引随之过期 ---------- */
+    private static volatile int tagGeneration;
+    private int tagIndexGeneration = -1;
+
+    /* ---------- 存档：每个键编码后的 NBT。键不可变，编码结果不再修改，可直接复用 ---------- */
+    private final Map<IStackKey<?>, CompoundTag> encodedKeys = new HashMap<>();
+    private HolderGetter.Provider encodedProvider;
 
     /* ---------- 读档：每个键在存档里的原样数据，保存时编码不了就写回它；正常编码过一次后不再需要 ---------- */
     private final Map<IStackKey<?>, Tag> loadedKeys = new HashMap<>();
@@ -189,7 +215,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     }
 
     /**
-     * 获取“建槽位时间表”的引用（按你的要求，返回真实引用）
+     * 获取“建槽位时间表”，返回的是真实引用而不是副本
      */
     public Map<IStackKey<?>, Long> getCreationTimeMap()
     {
@@ -197,7 +223,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     }
 
     /**
-     * 获取“最后修改时间表”的引用（按你的要求，返回真实引用）
+     * 获取“最后修改时间表”，返回的是真实引用而不是副本
      */
     public Map<IStackKey<?>, Long> getLastModifiedTimeMap()
     {
@@ -237,7 +263,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     }
 
     /**
-     * 在状态切换到remove zero时，做一个零键清理
+     * 零值策略切换到 REMOVE_ON_ZERO 时，清理数量为零的键
      */
     private void reconcileAfterZeroPolicyChange()
     {
@@ -358,7 +384,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         fireChange();
     }
 
-    protected final void onContentChanged(IStackKey<?> type, long size, boolean insert)
+    protected void onContentChanged(IStackKey<?> type, long size, boolean insert)
     {
         beginDeltaContext();
         try
@@ -394,6 +420,9 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         key2stackMap.clear();
         type2buckets.clear();
         tag2stackMap.clear();
+        tagIndexGeneration = -1;
+        fuzzyIndex.clear();
+        encodedKeys.clear();
         loadedKeys.clear();
         creationTimeMap.clear();
         lastModifiedTimeMap.clear();
@@ -450,7 +479,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
                 }
             }
             else
-            { // KEEP_ZERO
+            { // 策略为 KEEP_ZERO：保留数量为零的键
                 storage.put(key, 0L);
                 ensureInIndex(key); // ensureInIndex 内部会做“建槽位时间”记录（首次）
                 if (uiTimestampPolicy == UiTimestampPolicy.AUTO)
@@ -463,7 +492,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             return 0L;
         }
 
-        // target > 0
+        // 以下是 target 大于 0 的情况
         boolean isNew = (current == 0L) && !posMap.containsKey(key);
         if (isNew && slotIndex.size() >= slotMaxSize)
         {
@@ -540,11 +569,6 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         long add = Math.max(0L, amount);
         if (add == 0L) return new KeyAmount(key, 0L);
 
-        if (key instanceof ItemStackKey itemKey && itemKey.getSource() == BDItems.MATTER_COMPRESS_BALL.get())
-        {
-            return unzipMatterBall(itemKey, add, simulate);
-        }
-
         long current = storage.getOrDefault(key, 0L);
         boolean needNewSlot = (current == 0L) && !posMap.containsKey(key);
         if (needNewSlot && slotIndex.size() >= slotMaxSize)
@@ -570,80 +594,6 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             onContentChanged(key, actual, true);
         }
         return new KeyAmount(key, leftover);
-    }
-
-    protected KeyAmount unzipMatterBall(ItemStackKey ballKey, long ballCount, boolean simulate)
-    {
-        ItemStack ballStack = ballKey.copyStackWithCount(ballCount);
-        if (ballStack.isEmpty() || !(ballStack.getItem() instanceof MatterCompressionBall))
-        {
-            return new KeyAmount(ballKey, ballCount);
-        }
-        List<KeyAmount> contents = ballStack.getOrDefault(BDDataComponents.ISTACK_SLOTS, new ArrayList<>());
-        if (contents.isEmpty()) return new KeyAmount(ballKey, 0L);
-
-        final Map<IStackKey<?>, Long> needMap = new HashMap<>();
-        try
-        {
-            for (KeyAmount entry : contents)
-            {
-                if (entry.isEmpty()) continue;
-                long scaled = Math.multiplyExact(entry.amount(), ballCount);
-                needMap.merge(entry.key(), scaled, Math::addExact);
-            }
-        }
-        catch (ArithmeticException e)
-        {
-            return new KeyAmount(ballKey, ballCount);
-        }
-
-        int freeSlots = Math.max(0, slotMaxSize - slotIndex.size());
-        int newKeysNeeded = 0;
-        for (Map.Entry<IStackKey<?>, Long> e : needMap.entrySet())
-        {
-            IStackKey<?> k = e.getKey();
-            long need = e.getValue();
-            long current = storage.getOrDefault(k, 0L);
-            boolean isNew = (current == 0L) && !posMap.containsKey(k);
-            if (isNew && ++newKeysNeeded > freeSlots) return new KeyAmount(ballKey, ballCount);
-            long room = (slotCapacity <= current) ? 0L : (slotCapacity - current);
-            if (need > room) return new KeyAmount(ballKey, ballCount);
-        }
-
-        if (simulate) return new KeyAmount(ballKey, 0L);
-
-        final ArrayList<KeyAmount> applied = new ArrayList<>();
-        for (KeyAmount entry : contents)
-        {
-            if (entry.isEmpty()) continue;
-            long scaled;
-            try
-            {
-                scaled = Math.multiplyExact(entry.amount(), ballCount);
-            }
-            catch (ArithmeticException e)
-            {
-                for (int i = applied.size() - 1; i >= 0; i--)
-                {
-                    KeyAmount a = applied.get(i);
-                    extract(a.key(), a.amount(), false, false);
-                }
-                return new KeyAmount(ballKey, ballCount);
-            }
-            KeyAmount leftover = insert(entry.key(), scaled, false);
-            long ok = scaled - leftover.amount();
-            if (ok > 0L) applied.add(new KeyAmount(entry.key(), ok));
-            if (leftover.amount() > 0L)
-            {
-                for (int i = applied.size() - 1; i >= 0; i--)
-                {
-                    KeyAmount a = applied.get(i);
-                    extract(a.key(), a.amount(), false, false);
-                }
-                return new KeyAmount(ballKey, ballCount);
-            }
-        }
-        return new KeyAmount(ballKey, 0L);
     }
 
     private @NotNull KeyAmount extractByKey(IStackKey<?> key, long count, boolean simulate)
@@ -696,27 +646,90 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         return extractByKey(key, count, simulate);
     }
 
+    /**
+     * 模糊匹配时取数量最多的变体，数量相同时取先加入的
+     */
     @Override
     public @NotNull KeyAmount extract(IStackKey<?> key, long amount, boolean simulate, boolean fuzzy)
     {
-        if (fuzzy)
+        if (fuzzy && key != null)
         {
-            var fuzzyKey = key;
-            key = slotIndex.stream().filter(x -> x.isSame(fuzzyKey)).findFirst().orElse(null);
+            key = mostAbundantVariant(key);
         }
         if (key == null || amount <= 0L) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         return extractByKey(key, amount, simulate);
     }
 
+    /**
+     * 与 key 模糊匹配、数量最多的变体；数量相同时取先加入的，没有时返回 null
+     */
+    protected @Nullable IStackKey<?> mostAbundantVariant(IStackKey<?> key)
+    {
+        TreeMap<Long, IStackKey<?>> variants = fuzzyIndex.get(FuzzyGroup.of(key));
+        if (variants == null) return null;
+        IStackKey<?> best = null;
+        long most = 0L;
+        for (IStackKey<?> variant : variants.values())
+        {
+            long amount = storage.getOrDefault(variant, 0L);
+            if (amount > most && variant.isSame(key))
+            {
+                most = amount;
+                best = variant;
+            }
+        }
+        return best;
+    }
+
+    @Override
+    public List<KeyAmount> getFuzzyMatches(IStackKey<?> key)
+    {
+        if (key == null) return List.of();
+        TreeMap<Long, IStackKey<?>> variants = fuzzyIndex.get(FuzzyGroup.of(key));
+        if (variants == null) return List.of();
+        List<KeyAmount> out = new ArrayList<>(variants.size());
+        for (IStackKey<?> variant : variants.values())
+        {
+            long amount = storage.getOrDefault(variant, 0L);
+            if (amount > 0L && variant.isSame(key)) out.add(new KeyAmount(variant, amount));
+        }
+        return out;
+    }
+
     public @NotNull KeyAmount extract(TagKey<?> tagKey, long amount, boolean simulate)
     {
-        var key = tag2stackMap.get(tagKey).stream().findFirst();
+        var key = tagIndex().get(tagKey).stream().findFirst();
         if (key.isEmpty() || amount <= 0L) return new KeyAmount(EmptyStackKey.INSTANCE, 0L);
         return extractByKey(key.get(), amount, simulate);
     }
 
     /**
-     * 直接加入数量：不经过插入钩子，不受容量与种类上限约束，用于读档。
+     * 标签到资源的索引，首次调用时建立，标签重载后重建
+     */
+    protected Multimap<TagKey<?>, IStackKey<?>> tagIndex()
+    {
+        if (tagIndexGeneration != tagGeneration)
+        {
+            tag2stackMap.clear();
+            for (IStackKey<?> key : slotIndex)
+            {
+                key.getTags().forEach(tag -> tag2stackMap.put(tag, key));
+            }
+            tagIndexGeneration = tagGeneration;
+        }
+        return tag2stackMap;
+    }
+
+    /**
+     * 标签重载后调用，让所有存储的标签索引在下次使用时重建
+     */
+    public static void invalidateTagIndexes()
+    {
+        tagGeneration++;
+    }
+
+    /**
+     * 直接加入数量：不经过插入钩子，不受容量与种类上限约束，用于读档与合并网络。
      * 只发出增量通知，调用方在一批之后调用 {@link #onChange()}
      */
     public void restore(IStackKey<?> key, long amount)
@@ -751,6 +764,83 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         return slotIndex.isEmpty();
     }
 
+    /* ---------------- 撤销：事务回滚时把一个资源恢复到改动之前 ---------------- */
+
+    /**
+     * 一个资源改动之前的状态。位置与时间一并记下，恢复后按槽位读取的一方看到的顺序不变
+     */
+    protected record EntryState(IStackKey<?> key, long amount, int slot, int bucketSlot, long order, @Nullable Long created,
+                                @Nullable Long modified, @Nullable CompoundTag encoded, @Nullable Tag loaded)
+    {
+    }
+
+    protected final EntryState captureEntry(IStackKey<?> key)
+    {
+        Integer slot = posMap.get(key);
+        if (slot == null)
+            return new EntryState(key, 0L, -1, -1, -1L, null, null, null, null);
+        return new EntryState(key, storage.getOrDefault(key, 0L), slot, bucketOf(key.getTypeId()).pos.get(key), joinOrder.get(key),
+                creationTimeMap.get(key), lastModifiedTimeMap.get(key), encodedKeys.get(key), loadedKeys.get(key));
+    }
+
+    /**
+     * 撤销一次改动：数量按 change 反向调整，期间别处对同一资源的改动得以保留。
+     * 事务期间的改动没有通知过任何人，撤销时同样不通知
+     *
+     * @param change 当时改动的数量，增加为正
+     */
+    protected final void revertEntry(EntryState before, long change)
+    {
+        IStackKey<?> key = before.key();
+        long current = storage.getOrDefault(key, 0L);
+        long target = Math.max(0L, current - change);
+        if (target == 0L && (before.slot() < 0 || zeroPolicy == ZeroPolicy.REMOVE_ON_ZERO))
+        {
+            storage.remove(key);
+            removeFromIndex(key);
+        }
+        else
+        {
+            boolean gone = !posMap.containsKey(key);
+            storage.put(key, target);
+            ensureInIndex(key);
+            if (gone && before.slot() >= 0)
+            {
+                swapSlots(posMap.get(key), before.slot());
+                bucketOf(key.getTypeId()).swap(key, before.bucketSlot());
+                leaveFuzzyGroup(key);
+                joinFuzzyGroup(key, before.order());
+                if (before.encoded() != null) encodedKeys.put(key, before.encoded());
+                if (before.loaded() != null) loadedKeys.put(key, before.loaded());
+            }
+            if (before.created() != null) creationTimeMap.put(key, before.created());
+            if (before.modified() != null) lastModifiedTimeMap.put(key, before.modified());
+        }
+    }
+
+    private void swapSlots(int a, int b)
+    {
+        if (a == b || b >= slotIndex.size()) return;
+        Collections.swap(slotIndex, a, b);
+        posMap.put(slotIndex.get(a), a);
+        posMap.put(slotIndex.get(b), b);
+    }
+
+    private void joinFuzzyGroup(IStackKey<?> key, long order)
+    {
+        joinOrder.put(key, order);
+        fuzzyIndex.computeIfAbsent(FuzzyGroup.of(key), g -> new TreeMap<>()).put(order, key);
+    }
+
+    private void leaveFuzzyGroup(IStackKey<?> key)
+    {
+        Long order = joinOrder.remove(key);
+        if (order == null) return;
+        FuzzyGroup group = FuzzyGroup.of(key);
+        TreeMap<Long, IStackKey<?>> variants = fuzzyIndex.get(group);
+        if (variants != null && variants.remove(order) != null && variants.isEmpty()) fuzzyIndex.remove(group);
+    }
+
     /* ---------------- 索引维护：O(1) 换尾 ---------------- */
     protected void ensureInIndex(IStackKey<?> key)
     {
@@ -759,10 +849,11 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         slotIndex.add(key);
         posMap.put(key, idx);
         bucketOf(key.getTypeId()).add(key);
-        if (!key2stackMap.containsKey(key)) key2stackMap.put(key, key.copyStack());
-        key.getTags().forEach(tag -> {
-            tag2stackMap.put(tag, key);
-        });
+        joinFuzzyGroup(key, nextJoinOrder++);
+        if (tagIndexGeneration == tagGeneration)
+        {
+            key.getTags().forEach(tag -> tag2stackMap.put(tag, key));
+        }
         // 新建槽位时间
         if (uiTimestampPolicy == UiTimestampPolicy.AUTO)
         {
@@ -784,9 +875,12 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         slotIndex.remove(last);
         bucketOf(key.getTypeId()).remove(key);
         key2stackMap.remove(key);
-        key.getTags().forEach(tag -> {
-            tag2stackMap.remove(tag, key);
-        });
+        leaveFuzzyGroup(key);
+        if (tagIndexGeneration == tagGeneration)
+        {
+            key.getTags().forEach(tag -> tag2stackMap.remove(tag, key));
+        }
+        encodedKeys.remove(key);
         loadedKeys.remove(key);
         // 为避免无上限增长，这里选择在移除槽位时一并清理时间记录
         creationTimeMap.remove(key);
@@ -821,6 +915,15 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             keys.remove(last);
         }
 
+        void swap(IStackKey<?> k, int to)
+        {
+            Integer from = pos.get(k);
+            if (from == null || from == to || to >= keys.size()) return;
+            Collections.swap(keys, from, to);
+            pos.put(keys.get(from), from);
+            pos.put(k, to);
+        }
+
         public int size()
         {
             return keys.size();
@@ -842,13 +945,22 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         return Optional.ofNullable(type2buckets.get(type));
     }
 
+    /**
+     * 对外输出用的堆叠，同一资源每次返回同一个对象；首次读取时建立，存储里没有的资源返回 null
+     */
     public Object getOutStackByKey(IStackKey<?> key)
     {
-        return key2stackMap.get(key);
+        Object out = key2stackMap.get(key);
+        if (out == null && key != null && posMap.containsKey(key))
+        {
+            out = key.copyStack();
+            key2stackMap.put(key, out);
+        }
+        return out;
     }
 
     /* ---------------- NBT 序列化（仅写新格式） ---------------- */
-    public CompoundTag serializeNBT(HolderLookup.Provider provider)
+    public CompoundTag serializeNBT(HolderGetter.Provider provider)
     {
         CompoundTag tag = new CompoundTag();
         tag.putLong("slot_capacity", this.slotCapacity);
@@ -857,6 +969,11 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         ListTag stacksTag = new ListTag();
         final boolean writeZero = (zeroPolicy == ZeroPolicy.KEEP_ZERO);
         final DynamicOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, provider);
+        if (encodedProvider != provider)
+        {
+            encodedKeys.clear();
+            encodedProvider = provider;
+        }
 
         for (Map.Entry<IStackKey<?>, Long> entry : storage.entrySet())
         {
@@ -865,16 +982,22 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
             if (key == null || key.isEmpty()) continue;
             if (!writeZero && value <= 0L) continue;
 
-            // 一个资源编码不了不中断整个存储的保存：写回读档时的原样数据，或封装成错误数据
-            ErrorData.Saved saved = ErrorData.encodeForSave(key, ops, loadedKeys.get(key));
-            if (saved == null) continue;
-            if (!(saved.tag() instanceof CompoundTag ct))
+            CompoundTag ct = encodedKeys.get(key);
+            if (ct == null)
             {
-                BeyondDimensions.LOGGER.warn("Encoded IStackKey is not a CompoundTag: {} | key={}",
-                        saved.tag().getClass().getName(), key);
-                continue;
+                // 一个资源编码不了不中断整个存储的保存：写回读档时的原样数据，或封装成错误数据
+                ErrorData.Saved saved = ErrorData.encodeForSave(key, ops, loadedKeys.get(key));
+                if (saved == null) continue;
+                if (!(saved.tag() instanceof CompoundTag encodedTag))
+                {
+                    BeyondDimensions.LOGGER.warn("Encoded IStackKey is not a CompoundTag: {} | key={}",
+                            saved.tag().getClass().getName(), key);
+                    continue;
+                }
+                if (saved.encoded()) loadedKeys.remove(key);
+                ct = encodedTag;
+                encodedKeys.put(key, ct);
             }
-            if (saved.encoded()) loadedKeys.remove(key);
 
             CompoundTag stackTag = new CompoundTag();
             stackTag.put("key", ct);
@@ -891,7 +1014,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     /**
      * 读档：条目按存档原样恢复，不经过插入钩子，也不受容量与种类上限约束；解析不了的资源封装成错误数据
      */
-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag)
+    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag tag)
     {
         try (ErrorData.Report ignored = ErrorData.report("storage"))
         {
@@ -900,7 +1023,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
         onChange();
     }
 
-    private void readEntries(HolderLookup.Provider provider, CompoundTag tag)
+    private void readEntries(HolderGetter.Provider provider, CompoundTag tag)
     {
         resetContents();
 

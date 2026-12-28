@@ -1,8 +1,15 @@
 package com.wintercogs.beyonddimensions.common.block.entity;
 
+import com.wintercogs.beyonddimensions.api.machine.Machine;
+import com.wintercogs.beyonddimensions.api.machine.MachineSetting;
+import com.wintercogs.beyonddimensions.api.machine.MachineSettings;
+import com.wintercogs.beyonddimensions.api.machine.MachineType;
+import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
 import com.wintercogs.beyonddimensions.common.machine.BaseMachine;
-import com.wintercogs.beyonddimensions.common.machine.RedStoneControlMode;
+import com.wintercogs.beyonddimensions.common.machine.setting.RedStoneControlMode;
+import com.wintercogs.beyonddimensions.util.BDSaveData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -10,15 +17,17 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.NotNull;
 
-// 帮助处理步进时间以及红石控制模式等基本问题，并提供这些信息的基本保存功能
-public abstract class BaseMachineBlockEntity extends NetedBlockEntity implements BaseMachine
+/**
+ * 方块机器：步进时间与红石控制，设置按机器类型统一保存（{@link Machine}），配置卡与设置页都经它读写
+ */
+public abstract class BaseMachineBlockEntity extends NetedBlockEntity implements BaseMachine, Machine
 {
     public BaseMachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState blockState)
     {
         super(type, pos, blockState);
     }
 
-    public RedStoneControlMode controlMode = RedStoneControlMode.IGNORE;
+    private MachineSettings settings = MachineSettings.EMPTY;
     public int stepTick = 0;
 
     public static void tick(Level level, BlockPos pos, BlockState state, BaseMachineBlockEntity blockEntity)
@@ -30,9 +39,37 @@ public abstract class BaseMachineBlockEntity extends NetedBlockEntity implements
     }
 
     @Override
+    public MachineSettings settings()
+    {
+        return settings;
+    }
+
+    @Override
+    public void setSettings(MachineSettings settings)
+    {
+        if (this.settings.equals(settings))
+            return;
+        this.settings = settings;
+        onSettingsChanged();
+    }
+
+    /**
+     * 设置改变之后标记保存；子类可以追加，例如刷新能力
+     */
+    protected void onSettingsChanged()
+    {
+        setChanged();
+    }
+
+    @Override
     public RedStoneControlMode getControlMode()
     {
-        return controlMode;
+        return machineType().has(BDMachineSettings.REDSTONE.get()) ? setting(BDMachineSettings.REDSTONE.get()) : RedStoneControlMode.IGNORE;
+    }
+
+    public void setControlMode(RedStoneControlMode controlMode)
+    {
+        setSetting(BDMachineSettings.REDSTONE.get(), controlMode);
     }
 
     @Override
@@ -57,7 +94,7 @@ public abstract class BaseMachineBlockEntity extends NetedBlockEntity implements
     protected void loadAdditional(@NotNull ValueInput input)
     {
         super.loadAdditional(input);
-        this.controlMode = RedStoneControlMode.valueOf(input.getStringOr("control_mode", RedStoneControlMode.IGNORE.name()));
+        this.settings = readSettings(machineType(), BDSaveData.whole(input));
         this.stepTick = input.getIntOr("step_tick", 0);
     }
 
@@ -65,7 +102,25 @@ public abstract class BaseMachineBlockEntity extends NetedBlockEntity implements
     protected void saveAdditional(@NotNull ValueOutput output)
     {
         super.saveAdditional(output);
-        output.putString("control_mode", controlMode.name());
+        output.store(SETTINGS, CompoundTag.CODEC, settings.toTag());
         output.putInt("step_tick", stepTick);
+    }
+
+    /**
+     * 读出机器的设置：新存档在 settings 下，旧存档按设置登记的旧写法读出
+     */
+    public static MachineSettings readSettings(MachineType type, CompoundTag tag)
+    {
+        if (tag.get(SETTINGS) instanceof CompoundTag)
+            return MachineSettings.fromTag(tag.getCompoundOrEmpty(SETTINGS));
+        MachineSettings legacy = MachineSettings.EMPTY;
+        for (MachineType.Entry<?> entry : type.settings())
+            legacy = readLegacy(entry.setting(), tag, legacy);
+        return legacy;
+    }
+
+    private static <T> MachineSettings readLegacy(MachineSetting<T> setting, CompoundTag tag, MachineSettings into)
+    {
+        return setting.readLegacy(tag).map(value -> into.with(setting, value)).orElse(into);
     }
 }

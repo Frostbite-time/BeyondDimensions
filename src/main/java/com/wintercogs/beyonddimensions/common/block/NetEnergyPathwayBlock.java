@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.common.block;
 
 import com.wintercogs.beyonddimensions.common.block.entity.NetEnergyPathwayBlockEntity;
+import com.wintercogs.beyonddimensions.util.MenuOpener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -10,7 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class NetEnergyPathwayBlock extends BaseMachineBlock
+public class NetEnergyPathwayBlock extends SidedMachineBlock
 {
 
     public NetEnergyPathwayBlock(Properties properties)
@@ -30,7 +31,7 @@ public class NetEnergyPathwayBlock extends BaseMachineBlock
         super.useWithoutItem(state, level, pos, player, hitResult);
         if (!level.isClientSide() && !player.isShiftKeyDown())
         {
-            player.openMenu((NetEnergyPathwayBlockEntity) level.getBlockEntity(pos), pos);
+            MenuOpener.open(player, (NetEnergyPathwayBlockEntity) level.getBlockEntity(pos), pos);
         }
         return InteractionResult.SUCCESS;
     }

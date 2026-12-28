@@ -1,0 +1,14 @@
+{
+  "values": [
+    "beyonddimensions:net_control",
+    "beyonddimensions:net_interface",
+    "beyonddimensions:net_pathway",
+    "beyonddimensions:net_energy_pathway",
+    "beyonddimensions:net_pump_block",
+    "beyonddimensions:net_furnace_block",
+    "beyonddimensions:net_blast_furnace_block",
+    "beyonddimensions:net_smoker_block",
+    "beyonddimensions:net_stock_emitter",
+    "beyonddimensions:dimensional_connect_block"
+  ]
+}

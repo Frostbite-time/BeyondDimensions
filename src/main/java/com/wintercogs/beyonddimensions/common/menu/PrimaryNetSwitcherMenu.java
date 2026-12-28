@@ -3,39 +3,58 @@ package com.wintercogs.beyonddimensions.common.menu;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.dimensionnet.NetPermissionlevel;
 import com.wintercogs.beyonddimensions.api.dimensionnet.PrimaryNetOption;
-import com.wintercogs.beyonddimensions.api.ids.BDConstants;
-import com.wintercogs.beyonddimensions.network.packet.both.QuickDataTagPacket;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
+import com.wintercogs.beyonddimensions.api.menu.BdMenuActions;
+import dev.compixel.forge.sync.MenuSync;
+import dev.compixel.forge.sync.SyncedMenu;
+import dev.compixel.sync.state.SyncCodec;
+import dev.compixel.sync.state.SyncCodecs;
+import dev.compixel.sync.state.SyncSchema;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.MenuType;
-import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Supplier;
 
-public class PrimaryNetSwitcherMenu extends BDBaseMenu
+import static com.wintercogs.beyonddimensions.common.init.BDMenus.Primary_Net_Switcher_Menu;
+
+public class PrimaryNetSwitcherMenu extends BDBaseMenu implements SyncedMenu
 {
-    public static final DeferredRegister<MenuType<?>> MENU_TYPES = DeferredRegister.create(Registries.MENU, BDConstants.MODID);
-    public static final Supplier<MenuType<PrimaryNetSwitcherMenu>> PRIMARY_NET_SWITCHER_MENU = MENU_TYPES.register("primary_net_switcher_menu", () -> IMenuTypeExtension.create(PrimaryNetSwitcherMenu::new));
-
-    private static final String CURRENT_PRIMARY_NET_ID = "current_primary_net_id";
-    private static final String OPTIONS = "options";
+    private static final SyncCodec<String> NAME_CODEC = SyncCodecs.STRING;
+    private static final NetPermissionlevel[] PERMISSIONS = NetPermissionlevel.values();
+    private static final SyncCodec<PrimaryNetOption> OPTION_CODEC = SyncCodec.of(
+            "beyonddimensions:primary_option/1",
+            (out, option) -> {
+                out.writeInt(option.netId());
+                out.writeByte(option.permission().ordinal());
+                NAME_CODEC.write(out, option.customName());
+            }, in -> {
+                int id = in.readInt();
+                int permission = in.readUnsignedByte();
+                if (permission >= PERMISSIONS.length) throw new java.io.IOException("Invalid network permission");
+                return new PrimaryNetOption(id, PERMISSIONS[permission], NAME_CODEC.read(in));
+            });
+    private static final SyncSchema<PrimaryNetSwitcherMenu> SYNC_SCHEMA =
+            SyncSchema.<PrimaryNetSwitcherMenu>builder("beyonddimensions:primary_net_menu", 1)
+                    .field("primary", SyncCodecs.INT, menu -> menu.currentPrimaryNetId,
+                            (menu, value) -> menu.currentPrimaryNetId = value)
+                    .keyedCollection("networks", SyncCodecs.INT, OPTION_CODEC, PrimaryNetOption::netId,
+                            menu -> menu.options, (menu, values) -> menu.options = values.stream()
+                                    .sorted(java.util.Comparator.comparingInt(PrimaryNetOption::netId)).toList())
+                    .build();
 
     public int currentPrimaryNetId = DimensionsNet.NO_PRIMARY_NET_ID;
     public List<PrimaryNetOption> options = List.of();
+    private final MenuSync<PrimaryNetSwitcherMenu> synchronization = BdMenuActions.attach(this, MenuSync.bind(this, SYNC_SCHEMA));
 
-    private CompoundTag lastSnapshotTag = new CompoundTag();
+    @Override
+    public MenuSync<PrimaryNetSwitcherMenu> menuSync()
+    {
+        return synchronization;
+    }
 
     public PrimaryNetSwitcherMenu(int id, Inventory playerInventory, FriendlyByteBuf data)
     {
@@ -44,7 +63,7 @@ public class PrimaryNetSwitcherMenu extends BDBaseMenu
 
     public PrimaryNetSwitcherMenu(int containerId, Inventory playerInventory)
     {
-        super(PRIMARY_NET_SWITCHER_MENU.get(), containerId, playerInventory);
+        super(Primary_Net_Switcher_Menu.get(), containerId, playerInventory);
 
         if (!player.level().isClientSide())
         {
@@ -53,44 +72,13 @@ public class PrimaryNetSwitcherMenu extends BDBaseMenu
     }
 
     @Override
-    protected void initUpdate()
+    public void broadcastChanges()
     {
-        sendSnapshot();
-    }
+        super.broadcastChanges();
 
-    @Override
-    protected void updateChange()
-    {
-        if (refreshSnapshot())
-        {
-            sendSnapshot();
-        }
-    }
+        if (player.level().isClientSide()) return;
 
-    @Override
-    protected void writeQuickDataTag(CompoundTag tag)
-    {
-        super.writeQuickDataTag(tag);
-        tag.putInt(CURRENT_PRIMARY_NET_ID, currentPrimaryNetId);
-
-        ListTag optionList = new ListTag();
-        for (PrimaryNetOption option : options)
-        {
-            optionList.add(option.save());
-        }
-        tag.put(OPTIONS, optionList);
-    }
-
-    @Override
-    public void readQuickDataTag(CompoundTag tag)
-    {
-        super.readQuickDataTag(tag);
-        currentPrimaryNetId = tag.getIntOr(CURRENT_PRIMARY_NET_ID, DimensionsNet.NO_PRIMARY_NET_ID);
-
-        ListTag optionList = tag.getListOrEmpty(OPTIONS);
-        List<PrimaryNetOption> loadedOptions = new ArrayList<>(optionList.size());
-        optionList.forEach(element -> element.asCompound().ifPresent(compoundTag -> loadedOptions.add(PrimaryNetOption.load(compoundTag))));
-        options = loadedOptions;
+        refreshSnapshot();
     }
 
     @Override
@@ -99,35 +87,13 @@ public class PrimaryNetSwitcherMenu extends BDBaseMenu
         return true;
     }
 
-    private boolean refreshSnapshot()
+    private void refreshSnapshot()
     {
-        if (!(player instanceof ServerPlayer serverPlayer))
-        {
-            return false;
-        }
-
-        int nextPrimaryNetId = resolveCurrentPrimaryNetId(serverPlayer);
-        List<PrimaryNetOption> nextOptions = buildOptions(serverPlayer);
-        CompoundTag nextSnapshotTag = createSnapshotTag(nextPrimaryNetId, nextOptions);
-        if (Objects.equals(nextSnapshotTag, lastSnapshotTag))
-        {
-            return false;
-        }
-
-        currentPrimaryNetId = nextPrimaryNetId;
-        options = nextOptions;
-        lastSnapshotTag = nextSnapshotTag.copy();
-        return true;
-    }
-
-    private void sendSnapshot()
-    {
-        if (player instanceof ServerPlayer serverPlayer)
-        {
-            CompoundTag snapshotTag = new CompoundTag();
-            writeQuickDataTag(snapshotTag);
-            PacketDistributor.sendToPlayer(serverPlayer, new QuickDataTagPacket(snapshotTag));
-        }
+        if (!(player instanceof ServerPlayer serverPlayer)) return;
+        currentPrimaryNetId = resolveCurrentPrimaryNetId(serverPlayer);
+        List<PrimaryNetOption> next = buildOptions(serverPlayer);
+        // 内容没变时沿用原来的不可变列表，库就会跳过集合比较。
+        if (!next.equals(options)) options = List.copyOf(next);
     }
 
     private static int resolveCurrentPrimaryNetId(ServerPlayer player)
@@ -163,16 +129,4 @@ public class PrimaryNetSwitcherMenu extends BDBaseMenu
         return NetPermissionlevel.Member;
     }
 
-    private static CompoundTag createSnapshotTag(int primaryNetId, List<PrimaryNetOption> options)
-    {
-        CompoundTag snapshotTag = new CompoundTag();
-        snapshotTag.putInt(CURRENT_PRIMARY_NET_ID, primaryNetId);
-        ListTag optionList = new ListTag();
-        for (PrimaryNetOption option : options)
-        {
-            optionList.add(option.save());
-        }
-        snapshotTag.put(OPTIONS, optionList);
-        return snapshotTag;
-    }
 }

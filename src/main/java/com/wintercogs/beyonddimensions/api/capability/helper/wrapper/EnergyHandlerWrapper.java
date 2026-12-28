@@ -4,7 +4,7 @@ import com.wintercogs.beyonddimensions.api.longtype.EnergyType;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 public class EnergyHandlerWrapper implements IStackHandlerWrapper<EnergyType>
 {
@@ -49,7 +49,7 @@ public class EnergyHandlerWrapper implements IStackHandlerWrapper<EnergyType>
     }
 
     @Override
-    public long insert(int slot, EnergyType stack, boolean sim)
+    public long insert(int slot, EnergyType stack, TransactionContext transaction)
     {
         if (slot != 0 || stack == null) return stack == null ? 0L : Math.max(0L, stack.getStackCount());
 
@@ -57,16 +57,12 @@ public class EnergyHandlerWrapper implements IStackHandlerWrapper<EnergyType>
         if (amount == 0L) return 0L;
 
         int insertAmount = (int) Math.min(amount, Integer.MAX_VALUE);
-        try (Transaction tx = Transaction.openRoot())
-        {
-            int accepted = energyStorage.insert(insertAmount, tx);
-            if (!sim) tx.commit();
-            return Math.max(0L, amount - accepted);
-        }
+        int accepted = energyStorage.insert(insertAmount, transaction);
+        return Math.max(0L, amount - accepted);
     }
 
     @Override
-    public long insert(EnergyType stack, boolean sim)
+    public long insert(EnergyType stack, TransactionContext transaction)
     {
         if (stack == null) return 0L;
 
@@ -74,41 +70,29 @@ public class EnergyHandlerWrapper implements IStackHandlerWrapper<EnergyType>
         if (amount == 0L) return 0L;
 
         int insertAmount = (int) Math.min(amount, Integer.MAX_VALUE);
-        try (Transaction tx = Transaction.openRoot())
-        {
-            int accepted = energyStorage.insert(insertAmount, tx);
-            if (!sim) tx.commit();
-            return Math.max(0L, amount - accepted);
-        }
+        int accepted = energyStorage.insert(insertAmount, transaction);
+        return Math.max(0L, amount - accepted);
     }
 
     @Override
-    public long extract(int slot, long amount, boolean sim)
+    public long extract(int slot, long amount, TransactionContext transaction)
     {
         if (slot != 0 || amount <= 0L) return 0L;
 
         int extractAmount = (amount > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) amount;
         if (extractAmount < 0) extractAmount = 0;
-        try (Transaction tx = Transaction.openRoot())
-        {
-            int extracted = energyStorage.extract(extractAmount, tx);
-            if (!sim) tx.commit();
-            return Math.max(0L, extracted);
-        }
+        int extracted = energyStorage.extract(extractAmount, transaction);
+        return Math.max(0L, extracted);
     }
 
     @Override
-    public long extract(EnergyType stack, boolean sim)
+    public long extract(EnergyType stack, TransactionContext transaction)
     {
         if (stack == null) return 0L;
 
         int extractAmount = (stack.getStackCount() > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) stack.getStackCount();
         if (extractAmount < 0) extractAmount = 0;
-        try (Transaction tx = Transaction.openRoot())
-        {
-            int extracted = energyStorage.extract(extractAmount, tx);
-            if (!sim) tx.commit();
-            return Math.max(0L, extracted);
-        }
+        int extracted = energyStorage.extract(extractAmount, transaction);
+        return Math.max(0L, extracted);
     }
 }

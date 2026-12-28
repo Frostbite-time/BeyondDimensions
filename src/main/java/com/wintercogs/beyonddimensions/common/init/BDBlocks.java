@@ -57,6 +57,10 @@ public class BDBlocks
             NetSmokerBlock::new,
             BlockBehaviour.Properties.of().strength(2f));
 
+    public static final DeferredBlock<@NotNull Block> NET_STOCK_EMITTER = registerBlock(BDBlockIds.NET_STOCK_EMITTER,
+            NetStockEmitterBlock::new,
+            BlockBehaviour.Properties.of().strength(2f));
+
     // 合成材料-维度链接框架
     public static final DeferredBlock<@NotNull Block> DIMENSIONAL_CONNECT_BLOCK = registerBlock(BDBlockIds.DIMENSIONAL_CONNECT_BLOCK,
             Block::new,

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "minecraft:cobblestone",
+    "B": "minecraft:redstone_torch",
+    "C": "beyonddimensions:dimensional_connect_block",
+    "D": "minecraft:comparator"
+  },
+  "pattern": [
+    "AAA",
+    "BCB",
+    "ADA"
+  ],
+  "result": {
+    "id": "beyonddimensions:net_stock_emitter"
+  }
+}

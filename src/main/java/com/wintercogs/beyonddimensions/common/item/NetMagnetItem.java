@@ -1,15 +1,18 @@
 package com.wintercogs.beyonddimensions.common.item;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
-import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
+import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
-import com.wintercogs.beyonddimensions.common.machine.*;
+import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
+import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
+import com.wintercogs.beyonddimensions.common.machine.setting.*;
 import com.wintercogs.beyonddimensions.common.menu.NetMagnetMenu;
 import com.wintercogs.beyonddimensions.util.ItemStackHelper;
+import com.wintercogs.beyonddimensions.util.MenuOpener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.Vec3i;
@@ -32,23 +35,27 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.FlowingFluid;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.fluids.FluidInstance;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jetbrains.annotations.NotNull;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 public class NetMagnetItem extends BaseMachineItem
 {
-    public static final int capacity = 36;
+    public static final int FILTER_SLOTS = 36;
+    // 例外：标记的物品不按物品去向，改送另一处
+    public static final int EXCEPTION_SLOTS = 9;
+    public static final int capacity = FILTER_SLOTS + EXCEPTION_SLOTS;
 
     public NetMagnetItem(Properties properties)
     {
@@ -67,7 +74,7 @@ public class NetMagnetItem extends BaseMachineItem
 
         if (!level.isClientSide())
         {
-            player.openMenu(new SimpleMenuProvider((containerId, inv, ServerPlayer) ->
+            MenuOpener.open(player, new SimpleMenuProvider((containerId, inv, ServerPlayer) ->
                             new NetMagnetMenu(containerId, inv, itemstack),
                             Component.translatable("menu.title.beyonddimensions.magnet_menu")),
                     buf -> buf.writeEnum(usedHand));
@@ -79,20 +86,27 @@ public class NetMagnetItem extends BaseMachineItem
     public void checkComponents(ItemStack stack)
     {
         super.checkComponents(stack);
-        if (!stack.has(BDDataComponents.ISTACK_SLOTS))
-            stack.set(BDDataComponents.ISTACK_SLOTS, new ArrayList<>(Collections.nCopies(capacity, new KeyAmount(ItemStackKey.EMPTY, 0))));
-        if (!stack.has(BDDataComponents.FILTER_MODE))
-            stack.set(BDDataComponents.FILTER_MODE, FilterMode.BLACK);
-        if (!stack.has(BDDataComponents.HOPPER_ITEM_MODE))
-            stack.set(BDDataComponents.HOPPER_ITEM_MODE, HopperItemMode.ALLOW);
-        if (!stack.has(BDDataComponents.HOPPER_XP_MODE))
-            stack.set(BDDataComponents.HOPPER_XP_MODE, HopperXpMode.DENY);
-        if (!stack.has(BDDataComponents.HOPPER_NBT_MODE))
-            stack.set(BDDataComponents.HOPPER_NBT_MODE, HopperNBTMode.DENY);
-        if (!stack.has(BDDataComponents.HOPPER_FLUID_MODE))
-            stack.set(BDDataComponents.HOPPER_FLUID_MODE, HopperFluidMode.DENY);
-        if (!stack.has(BDDataComponents.HOPPER_RANGE_MODE))
-            stack.set(BDDataComponents.HOPPER_RANGE_MODE, HopperRangeMode.RADIUS_MID);
+        ensureSlots(stack, capacity);
+        List<KeyAmount> slots = stack.get(BDDataComponents.ISTACK_SLOTS);
+        // 0.7.30 的磁铁保留原来的 36 个过滤标记，只补上例外槽；例外槽只放物品
+        boolean invalidException = slots.stream().skip(FILTER_SLOTS).limit(EXCEPTION_SLOTS)
+                .anyMatch(entry -> !entry.key().isEmpty() && !(entry.key() instanceof ItemStackKey));
+        if (slots.size() != capacity || invalidException)
+        {
+            List<KeyAmount> resized = new ArrayList<>(slots.subList(0, Math.min(slots.size(), capacity)));
+            while (resized.size() < capacity)
+                resized.add(new KeyAmount(ItemStackKey.EMPTY, 0));
+            for (int i = FILTER_SLOTS; i < capacity; i++)
+                if (!(resized.get(i).key() instanceof ItemStackKey))
+                    resized.set(i, new KeyAmount(ItemStackKey.EMPTY, 0));
+            stack.set(BDDataComponents.ISTACK_SLOTS, resized);
+        }
+    }
+
+    @Override
+    public MachineType machineType()
+    {
+        return BDMachineTypes.NET_MAGNET.get();
     }
 
     @Override
@@ -107,13 +121,17 @@ public class NetMagnetItem extends BaseMachineItem
     {
         super.workContent(stack, level, entity, slot);
 
-        FilterMode filterMode = stack.getOrDefault(BDDataComponents.FILTER_MODE, FilterMode.BLACK);
-        HopperItemMode hopperItemMode = stack.getOrDefault(BDDataComponents.HOPPER_ITEM_MODE, HopperItemMode.ALLOW);
-        HopperXpMode hopperXpMode = stack.getOrDefault(BDDataComponents.HOPPER_XP_MODE, HopperXpMode.DENY);
-        HopperNBTMode hopperNBTMode = stack.getOrDefault(BDDataComponents.HOPPER_NBT_MODE, HopperNBTMode.DENY);
-        HopperFluidMode hopperFluidMode = stack.getOrDefault(BDDataComponents.HOPPER_FLUID_MODE, HopperFluidMode.DENY);
-        HopperRangeMode hopperRangeMode = stack.getOrDefault(BDDataComponents.HOPPER_RANGE_MODE, HopperRangeMode.RADIUS_MID);
-        List<KeyAmount> filterSlots = stack.getOrDefault(BDDataComponents.ISTACK_SLOTS, new ArrayList<>());
+        FilterMode filterMode = settings(stack).get(BDMachineSettings.FILTER.get());
+        // 过滤槽与例外槽共用这一项
+        boolean fuzzy = settings(stack).get(BDMachineSettings.FILTER_FUZZY.get()) == FuzzyMode.ENABLE;
+        HopperItemMode hopperItemMode = settings(stack).get(BDMachineSettings.COLLECT_ITEMS.get());
+        HopperXpMode hopperXpMode = settings(stack).get(BDMachineSettings.COLLECT_EXPERIENCE.get());
+        HopperNBTMode hopperNBTMode = settings(stack).get(BDMachineSettings.COLLECT_COMPONENTS.get());
+        HopperFluidMode hopperFluidMode = settings(stack).get(BDMachineSettings.COLLECT_FLUIDS.get());
+        HopperRangeMode hopperRangeMode = settings(stack).get(BDMachineSettings.RANGE.get());
+        List<KeyAmount> slots = stack.getOrDefault(BDDataComponents.ISTACK_SLOTS, List.of());
+        List<KeyAmount> filterSlots = slots.subList(0, Math.min(FILTER_SLOTS, slots.size()));
+        List<KeyAmount> exceptionSlots = slots.subList(Math.min(FILTER_SLOTS, slots.size()), Math.min(capacity, slots.size()));
 
         AABB searchArea = getSearchArea(hopperRangeMode, level, entity.getOnPos());
 
@@ -125,34 +143,18 @@ public class NetMagnetItem extends BaseMachineItem
         // 开始收集物品
         if (hopperItemMode == HopperItemMode.ALLOW)
         {
+            PickupTarget target = settings(stack).get(BDMachineSettings.PICKUP_TARGET.get());
+            Player player = entity instanceof Player p ? p : null;
             for (ItemEntity itemEntity : itemEntities)
             {
-                if (itemEntity != null && !itemEntity.isRemoved())
+                if (itemEntity == null || itemEntity.isRemoved())
+                    continue;
+                ItemStackKey itemKey = new ItemStackKey(itemEntity.getItem());
+                if (filterMode.passes(filterSlots, itemKey, fuzzy))
                 {
-                    ItemStack itemStack = itemEntity.getItem();
-                    ItemStackKey itemKey = new ItemStackKey(itemStack);
-                    if (matchesFilter(filterMode, filterSlots, itemKey))
-                    {
-                        int count = itemStack.getCount();
-
-                        if (storage.insert(itemKey, count, true).isEmpty())
-                        {
-                            if (entity instanceof Player player)
-                            {
-                                ItemStack originalCopy = itemStack.copy();
-                                // 发送事件
-                                itemStack.setCount(0);
-                                EventHooks.fireItemPickupPost(itemEntity, player, originalCopy);
-                                // 成就信息
-                                itemStack.setCount(count);
-                                player.awardStat(Stats.ITEM_PICKED_UP.get(originalCopy.getItem()), count);
-                                player.onItemPickup(itemEntity);
-                            }
-
-                            itemEntity.discard();
-                            storage.insert(itemKey, count, false);
-                        }
-                    }
+                    // 例外的物品网络与背包互换，“仅”与“优先”不变
+                    boolean exception = FilterMode.WHITE.passes(exceptionSlots, itemKey, fuzzy);
+                    pickUp(itemEntity, storage, player, exception ? target.opposite() : target);
                 }
             }
         }
@@ -181,15 +183,90 @@ public class NetMagnetItem extends BaseMachineItem
         // 开始抽取流体
         if (hopperFluidMode == HopperFluidMode.ALLOW)
         {
-            fluidCollect(filterMode, filterSlots, storage, level, searchArea);
+            fluidCollect(filterMode, filterSlots, fuzzy, storage, level, searchArea);
         }
+    }
+
+    /**
+     * 按去向收起掉落物：只送一处，或者先送一处、放不下的再送另一处，哪里都放不下的留在地上。
+     * 只有玩家拿着时才能送进背包
+     */
+    private static void pickUp(ItemEntity itemEntity, UnifiedStorage storage, @Nullable Player player, PickupTarget target)
+    {
+        ItemStack original = itemEntity.getItem();
+        ItemStack left = original.copy();
+        // 背包只收过了拾取冷却的掉落物，刚扔出的东西不会马上飞回背包
+        boolean inventoryOpen = player != null && !itemEntity.hasPickUpDelay();
+        switch (target)
+        {
+            case NETWORK_ONLY -> left = intoNetwork(storage, left);
+            case NETWORK_FIRST ->
+            {
+                left = intoNetwork(storage, left);
+                if (inventoryOpen)
+                    left = intoInventory(player, left);
+            }
+            case INVENTORY_FIRST ->
+            {
+                // 刚扔出的东西等拾取冷却过了再收，不然会被送进网络，扔不出去
+                if (player != null && !inventoryOpen)
+                    return;
+                if (inventoryOpen)
+                    left = intoInventory(player, left);
+                left = intoNetwork(storage, left);
+            }
+            case INVENTORY_ONLY ->
+            {
+                if (!inventoryOpen)
+                    return;
+                left = intoInventory(player, left);
+            }
+        }
+
+        int taken = original.getCount() - left.getCount();
+        if (taken <= 0)
+            return;
+        ItemStack picked = original.copyWithCount(taken);
+        if (left.isEmpty())
+            itemEntity.discard();
+        else
+            itemEntity.setItem(left);
+        if (player != null)
+        {
+            // 与原版捡起物品相同的事件与统计
+            EventHooks.fireItemPickupPost(itemEntity, player, picked);
+            player.awardStat(Stats.ITEM_PICKED_UP.get(picked.getItem()), taken);
+            player.onItemPickup(itemEntity);
+        }
+    }
+
+    // 放进玩家背包，返回放不下的部分
+    private static ItemStack intoInventory(Player player, ItemStack stack)
+    {
+        if (stack.isEmpty())
+            return stack;
+        try (Transaction tx = Transaction.openRoot())
+        {
+            int inserted = ResourceHandlerUtil.insertStacking(PlayerInventoryWrapper.of(player).getMainSlots(), ItemResource.of(stack), stack.getCount(), tx);
+            tx.commit();
+            return stack.copyWithCount(stack.getCount() - inserted);
+        }
+    }
+
+    // 送入网络，返回送不进的部分
+    private static ItemStack intoNetwork(UnifiedStorage storage, ItemStack stack)
+    {
+        if (stack.isEmpty())
+            return stack;
+        long left = storage.insert(new ItemStackKey(stack), stack.getCount(), false).amount();
+        return stack.copyWithCount((int) left);
     }
 
     @Override
     public int getTicksPerWork(@NotNull ItemStack stack, @NotNull ServerLevel level, @NotNull Entity entity, @Nullable EquipmentSlot slot)
     {
-        HopperRangeMode hopperRangeMode = stack.getOrDefault(BDDataComponents.HOPPER_RANGE_MODE, HopperRangeMode.RADIUS_MID);
-        HopperFluidMode hopperFluidMode = stack.getOrDefault(BDDataComponents.HOPPER_FLUID_MODE, HopperFluidMode.DENY);
+        HopperRangeMode hopperRangeMode = settings(stack).get(BDMachineSettings.RANGE.get());
+        HopperFluidMode hopperFluidMode = settings(stack).get(BDMachineSettings.COLLECT_FLUIDS.get());
         if (hopperFluidMode == HopperFluidMode.ALLOW)
         {
             return switch (hopperRangeMode)
@@ -253,7 +330,7 @@ public class NetMagnetItem extends BaseMachineItem
             int maxZ = minZ + 15;         // 区块最大Z
             // 获取整个世界的Y轴范围
             int minY = level.getMinY();
-            int maxY = level.getMaxY();
+            int maxY = level.getMaxY() + 1;
             // 创建区块边界框
             return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
         }
@@ -290,7 +367,7 @@ public class NetMagnetItem extends BaseMachineItem
     }
 
     // 收集区域流体
-    private void fluidCollect(FilterMode filterMode, List<KeyAmount> filterSlots, UnifiedStorage storage, Level level, AABB searchArea)
+    private void fluidCollect(FilterMode filterMode, List<KeyAmount> filterSlots, boolean fuzzy, UnifiedStorage storage, Level level, AABB searchArea)
     {
 
         int minX = Mth.floor(searchArea.minX);
@@ -316,18 +393,15 @@ public class NetMagnetItem extends BaseMachineItem
 
                     // 计算提取量（mB）
                     int amount = fluidState.isSource()
-                            ? FluidType.BUCKET_VOLUME
+                            ? FluidInstance.BUCKET_VOLUME
                             : 0;
 
-                    // 进行实际交互前，将流体统一归为源+1mb副本
-                    Fluid stillFluid = fluidState.getType();
-                    if (stillFluid instanceof FlowingFluid ff)
-                        stillFluid = ff.getSource();
-                    FluidStack extracted = new FluidStack(stillFluid, 1);
+                    // 进行实际交互前，将流体统一归为1mb副本
+                    FluidStack extracted = new FluidStack(fluidState.getType(), 1);
 
                     // 进行存储交互
                     FluidStackKey fluidKey = new FluidStackKey(extracted);
-                    if (matchesFilter(filterMode, filterSlots, fluidKey))
+                    if (filterMode.passes(filterSlots, fluidKey, fuzzy))
                     {
                         if (storage.insert(fluidKey, amount, true).isEmpty())
                         {
@@ -348,37 +422,5 @@ public class NetMagnetItem extends BaseMachineItem
                 }
             }
         }
-    }
-
-    private boolean matchesFilter(FilterMode filterMode, List<KeyAmount> filterSlots, IStackKey<?> otherStack)
-    {
-        switch (filterMode)
-        {
-
-            case BLACK ->
-            {
-                for (KeyAmount stack : filterSlots)
-                {
-                    if (stack.key().isSame(otherStack))
-                        return false;
-                }
-                return true;
-            }
-            case WHITE ->
-            {
-                for (KeyAmount stack : filterSlots)
-                {
-                    if (stack.key().isSame(otherStack))
-                        return true;
-                }
-                return false;
-            }
-            case IGNORE ->
-            {
-                return true;
-            }
-
-        }
-        return false;
     }
 }

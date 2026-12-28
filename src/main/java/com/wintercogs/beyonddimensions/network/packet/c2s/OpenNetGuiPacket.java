@@ -3,15 +3,15 @@ package com.wintercogs.beyonddimensions.network.packet.c2s;
 import com.wintercogs.beyonddimensions.BeyondDimensions;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.client.gui.NetMenuType;
-import com.wintercogs.beyonddimensions.common.component.ItemStackContents;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
+import com.wintercogs.beyonddimensions.common.init.BDMenus;
 import com.wintercogs.beyonddimensions.common.item.NetTerminalItem;
-import com.wintercogs.beyonddimensions.common.menu.DimensionsCraftMenu;
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu;
+import com.wintercogs.beyonddimensions.common.menu.SwitchMenuProvider;
 import com.wintercogs.beyonddimensions.integration.ModPresence;
 import com.wintercogs.beyonddimensions.integration.OtherModIds;
+import com.wintercogs.beyonddimensions.integration.module.curios.CuriosAccess;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.core.NonNullList;
 import net.minecraft.network.Utf8String;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -19,7 +19,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -62,25 +61,18 @@ public record OpenNetGuiPacket(String uuid, NetMenuType target) implements Custo
         //获取玩家上下文
         Player player = context.player();
 
-        DimensionsNet net = DimensionsNet.getNetFromPlayer(player);
+        DimensionsNet net = DimensionsNet.getPrimaryNetFromPlayer(player);
         if (net != null)
         {
             NetMenuType targetMenu = this.target();
-            if (targetMenu == NetMenuType.NET_CRAFT_MENU)
+            if (targetMenu == NetMenuType.NET_MENU)
             {
-                player.openMenu(new SimpleMenuProvider(
-                        (containerId, playerInventory, _player) -> new DimensionsCraftMenu(DimensionsCraftMenu.Dimensions_Craft_Menu.get(), containerId, playerInventory, net.getUnifiedStorage(), null, null),
+                DimensionsNetMenu.open(player, new SwitchMenuProvider(
+                        (containerId, playerInventory, _player) -> new DimensionsNetMenu(BDMenus.Dimensions_Net_Menu.get(), containerId, playerInventory, net.getUnifiedStorage()),
                         Component.translatable("menu.title.beyonddimensions.dimensionnetmenu")
                 ));
             }
-            else if (targetMenu == NetMenuType.NET_MENU)
-            {
-                player.openMenu(new SimpleMenuProvider(
-                        (containerId, playerInventory, _player) -> new DimensionsNetMenu(DimensionsNetMenu.Dimensions_Net_Menu.get(), containerId, playerInventory, net.getUnifiedStorage()),
-                        Component.translatable("menu.title.beyonddimensions.dimensionnetmenu")
-                ));
-            }
-            else if (targetMenu == NetMenuType.NET_CRAFT_TERMINAL)
+            else if (targetMenu == NetMenuType.NET_TERMINAL)
             {
                 ItemStack terminalStack = null;
                 if (player.getItemInHand(InteractionHand.MAIN_HAND).getItem() instanceof NetTerminalItem)
@@ -101,26 +93,15 @@ public record OpenNetGuiPacket(String uuid, NetMenuType target) implements Custo
 
                     if (terminalStack == null && ModPresence.isLoaded(OtherModIds.CURIOS))
                     {
-//                        terminalStack = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player)
-//                                .flatMap(iCuriosItemHandler ->
-//                                        iCuriosItemHandler.findFirstCurio(itemStack ->
-//                                                itemStack.getItem() instanceof NetTerminalItem &&
-//                                                        itemStack.has(BDDataComponents.NET_ID_DATA) &&
-//                                                        itemStack.get(BDDataComponents.NET_ID_DATA) >= 0
-//                                        )
-//                                )
-//                                .map(slotResult -> slotResult.stack())
-//                                .orElse(null);
+                        terminalStack = CuriosAccess.findFirst(player, itemStack ->
+                                itemStack.getItem() instanceof NetTerminalItem && itemStack.getOrDefault(BDDataComponents.NET_ID_DATA, -1) >= 0);
                     }
                 }
 
                 if (terminalStack != null)
                 {
-                    if (terminalStack.get(BDDataComponents.CRAFT_SLOTS) == null)
-                        terminalStack.set(BDDataComponents.CRAFT_SLOTS, new ItemStackContents(NonNullList.withSize(9, ItemStack.EMPTY)));
-
                     NetTerminalItem.contextMap.put(player, new NetTerminalItem.MenuTriggerContext(InteractionHand.MAIN_HAND, terminalStack));
-                    player.openMenu((NetTerminalItem) terminalStack.getItem());
+                    DimensionsNetMenu.open(player, (NetTerminalItem) terminalStack.getItem());
                 }
             }
         }

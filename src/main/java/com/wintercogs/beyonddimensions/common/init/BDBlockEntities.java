@@ -4,6 +4,7 @@ import com.wintercogs.beyonddimensions.api.ids.BDBlockIds;
 import com.wintercogs.beyonddimensions.api.ids.BDConstants;
 import com.wintercogs.beyonddimensions.common.block.entity.*;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -95,6 +96,15 @@ public class BDBlockEntities
                     () -> new BlockEntityType<>(
                             NetSmokerBlockEntity::new,
                             BDBlocks.NET_SMOKER_BLOCK.get()
+                    )
+            );
+
+    public static final DeferredHolder<BlockEntityType<?>, @NotNull BlockEntityType<@NotNull NetStockEmitterBlockEntity>> NET_STOCK_EMITTER_BLOCK_ENTITY =
+            BLOCK_ENTITY_TYPES.register(
+                    BDBlockIds.NET_STOCK_EMITTER,
+                    () -> new BlockEntityType<>(
+                            NetStockEmitterBlockEntity::new,
+                            BDBlocks.NET_STOCK_EMITTER.get()
                     )
             );
 

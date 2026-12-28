@@ -12,7 +12,10 @@ import com.wintercogs.beyonddimensions.api.capability.helper.wrapper.EnergyHandl
 import com.wintercogs.beyonddimensions.api.capability.helper.wrapper.FluidHandlerWrapper;
 import com.wintercogs.beyonddimensions.api.capability.helper.wrapper.ItemHandlerWrapper;
 import com.wintercogs.beyonddimensions.api.capability.helper.wrapper.StackHandlerWrapperHelper;
+import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.ids.BDConstants;
+import com.wintercogs.beyonddimensions.api.registry.BDRegistries;
+import com.wintercogs.beyonddimensions.api.storage.handler.impl.AbstractUnorderedStackHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.StackKeyRegistry;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
@@ -28,6 +31,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -45,6 +49,11 @@ public class BeyondDimensions
         Config.register(modContainer);
 
         modEventBus.addListener(this::commonSetup);
+        modEventBus.addListener(BDRegistries::register);
+        // 所有已载入网络共用一个刻处理；标签重载后各存储的标签索引按需重建
+        NeoForge.EVENT_BUS.addListener(DimensionsNet::tickLoaded);
+        NeoForge.EVENT_BUS.addListener(DimensionsNet::forgetLoaded);
+        NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent event) -> AbstractUnorderedStackHandler.invalidateTagIndexes());
 
         // 注册菜单
         BDMenus.register(modEventBus);
@@ -60,6 +69,13 @@ public class BeyondDimensions
         BDFluids.register(modEventBus);
         // 注册方块实体
         BDBlockEntities.register(modEventBus);
+        BDAttachments.register(modEventBus);
+        BDMachineSettings.register(modEventBus);
+        BDMachineTypes.register(modEventBus);
+        BDNetDataTypes.register(modEventBus);
+        BDNetTasks.register();
+        BDStorageRules.register();
+        BDWorkbenchTypes.register();
 
         // 分发集成模块
         IntegrationManager.bootstrapCommon(modEventBus, NeoForge.EVENT_BUS);
@@ -103,7 +119,7 @@ public class BeyondDimensions
     @SubscribeEvent
     public void onServerStarting(ServerStartingEvent event)
     {
-        LOGGER.info("维度网络初始化完成(服务端)");
+        LOGGER.info("Beyond Dimensions initialized (server)");
     }
 
     public static Identifier makeId(@NotNull String path)

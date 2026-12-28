@@ -1,6 +1,5 @@
 package com.wintercogs.beyonddimensions.datagen;
 
-import com.wintercogs.beyonddimensions.api.ids.BDConstants;
 import com.wintercogs.beyonddimensions.common.init.BDBlocks;
 import com.wintercogs.beyonddimensions.integration.IIntegrationModule;
 import com.wintercogs.beyonddimensions.integration.IntegrationManager;
@@ -20,7 +19,7 @@ public class ModBlockTagProvider extends BlockTagsProvider
 
     public ModBlockTagProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider)
     {
-        super(output, lookupProvider, BDConstants.MODID);
+        super(output, lookupProvider);
     }
 
     @Override
@@ -34,17 +33,32 @@ public class ModBlockTagProvider extends BlockTagsProvider
     {
         // 标记以下方块使用镐子挖掘更快
         tag(BlockTags.MINEABLE_WITH_PICKAXE)
-                .add(BDBlocks.NET_CONTROL.getKey())
-                .add(BDBlocks.NET_INTERFACE.getKey())
-                .add(BDBlocks.NET_PATHWAY.getKey())
-                .add(BDBlocks.NET_ENERGY_PATHWAY.getKey())
-                .add(BDBlocks.NET_TERMINAL_BLOCK.getKey())
-                .add(BDBlocks.NET_PUMP_BLOCK.getKey())
-                .add(BDBlocks.NET_HOPPER_BLOCK.getKey())
-                .add(BDBlocks.NET_FURNACE_BLOCK.getKey())
-                .add(BDBlocks.NET_BLAST_FURNACE_BLOCK.getKey())
-                .add(BDBlocks.NET_SMOKER_BLOCK.getKey())
-                .add(BDBlocks.DIMENSIONAL_CONNECT_BLOCK.getKey());
+                .add(BDBlocks.NET_CONTROL.key())
+                .add(BDBlocks.NET_INTERFACE.key())
+                .add(BDBlocks.NET_PATHWAY.key())
+                .add(BDBlocks.NET_ENERGY_PATHWAY.key())
+                .add(BDBlocks.NET_TERMINAL_BLOCK.key())
+                .add(BDBlocks.NET_PUMP_BLOCK.key())
+                .add(BDBlocks.NET_HOPPER_BLOCK.key())
+                .add(BDBlocks.NET_FURNACE_BLOCK.key())
+                .add(BDBlocks.NET_BLAST_FURNACE_BLOCK.key())
+                .add(BDBlocks.NET_SMOKER_BLOCK.key())
+                .add(BDBlocks.NET_STOCK_EMITTER.key())
+                .add(BDBlocks.DIMENSIONAL_CONNECT_BLOCK.key());
+
+        // 26.4 起方块是否挡住雨水、使人窒息、能否传送到上面等都看标签，不再由碰撞箱推算。
+        // 网络漏斗与网络终端在 1.21.1 上也不算实心方块
+        tag(BlockTags.BLOCKS_MOTION_NO_LEAVES)
+                .add(BDBlocks.NET_CONTROL.key())
+                .add(BDBlocks.NET_INTERFACE.key())
+                .add(BDBlocks.NET_PATHWAY.key())
+                .add(BDBlocks.NET_ENERGY_PATHWAY.key())
+                .add(BDBlocks.NET_PUMP_BLOCK.key())
+                .add(BDBlocks.NET_FURNACE_BLOCK.key())
+                .add(BDBlocks.NET_BLAST_FURNACE_BLOCK.key())
+                .add(BDBlocks.NET_SMOKER_BLOCK.key())
+                .add(BDBlocks.NET_STOCK_EMITTER.key())
+                .add(BDBlocks.DIMENSIONAL_CONNECT_BLOCK.key());
 
         IntegrationManager.onBlockTagDatagen(provider, new IIntegrationModule.BlockTagAppender()
         {

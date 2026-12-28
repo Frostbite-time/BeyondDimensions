@@ -14,22 +14,18 @@ import com.wintercogs.beyonddimensions.integration.module.rs.datagen.RSModuleRec
 import com.wintercogs.beyonddimensions.integration.module.rs.init.RSModuleBlockEntities;
 import com.wintercogs.beyonddimensions.integration.module.rs.init.RSModuleBlocks;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.data.loot.LootTableProvider;
-import net.minecraft.data.recipes.RecipeProvider;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.data.event.DatapackRegistryGatherer;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 
-import java.util.Collections;
-import java.util.List;
 import java.util.Optional;
 
 @BDIntegrationModule(modId = OtherModIds.REFINED_STORAGE)
@@ -80,17 +76,15 @@ public class RSModule implements IIntegrationModule
     }
 
     @Override
-    public void addReloadableRegistryEntries(RegistrySetBuilder registrySetBuilder)
+    public void onRegistryEntriesDatagen(DatapackRegistryGatherer gatherer)
     {
-        registrySetBuilder
-                .add(Registries.LOOT_TABLE, new LootTableProvider(Collections.emptySet(),
-                        List.of(new LootTableProvider.SubProviderEntry(RSModuleBlockLootTableProvider::new, LootContextParamSets.BLOCK))))
-                .add(RecipeProvider.asBootstrap(RSModuleRecipeProvider::new));
+        gatherer.lootTable(new LootTableProvider.SubProviderEntry(RSModuleBlockLootTableProvider::new, LootContextParamSets.BLOCK))
+                .recipe(RSModuleRecipeProvider::new);
     }
 
     @Override
     public void onDatagen(GatherDataEvent.Client event)
     {
-        event.createProvider(RSModuleModelProvider::new);
+        event.addProvider(RSModuleModelProvider::new);
     }
 }

@@ -1,13 +1,17 @@
 package com.wintercogs.beyonddimensions.common.item;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
+import com.wintercogs.beyonddimensions.api.machine.MachineType;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
-import com.wintercogs.beyonddimensions.common.machine.FeederMode;
-import com.wintercogs.beyonddimensions.common.machine.FilterMode;
+import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
+import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
+import com.wintercogs.beyonddimensions.common.machine.setting.FeederMode;
+import com.wintercogs.beyonddimensions.common.machine.setting.FilterMode;
 import com.wintercogs.beyonddimensions.common.menu.NetFeederMenu;
+import com.wintercogs.beyonddimensions.util.MenuOpener;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -17,9 +21,9 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.food.FoodProperties;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.EventHooks;
@@ -27,7 +31,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 public class NetFeederItem extends BaseMachineItem
@@ -51,7 +54,7 @@ public class NetFeederItem extends BaseMachineItem
 
         if (!level.isClientSide())
         {
-            player.openMenu(new SimpleMenuProvider((containerId, inv, ServerPlayer) ->
+            MenuOpener.open(player, new SimpleMenuProvider((containerId, inv, ServerPlayer) ->
                             new NetFeederMenu(containerId, inv, itemstack),
                             Component.translatable("menu.title.beyonddimensions.feeder_menu")),
                     buf -> buf.writeEnum(usedHand));
@@ -63,10 +66,13 @@ public class NetFeederItem extends BaseMachineItem
     public void checkComponents(ItemStack stack)
     {
         super.checkComponents(stack);
-        if (!stack.has(BDDataComponents.ISTACK_SLOTS))
-            stack.set(BDDataComponents.ISTACK_SLOTS, new ArrayList<>(Collections.nCopies(capacity, new KeyAmount(ItemStackKey.EMPTY, 0))));
-        if (!stack.has(BDDataComponents.FEEDER_MODE))
-            stack.set(BDDataComponents.FEEDER_MODE, FeederMode.NORMAL);
+        ensureSlots(stack, capacity);
+    }
+
+    @Override
+    public MachineType machineType()
+    {
+        return BDMachineTypes.NET_FEEDER.get();
     }
 
     @Override
@@ -83,7 +89,7 @@ public class NetFeederItem extends BaseMachineItem
 
         if (entity instanceof Player player) // 只喂食玩家（实际上是其他实体没有FoodData 2333）
         {
-            FeederMode feederMode = stack.getOrDefault(BDDataComponents.FEEDER_MODE, FeederMode.NORMAL);
+            FeederMode feederMode = settings(stack).get(BDMachineSettings.FEEDING.get());
             List<KeyAmount> filterSlots = stack.getOrDefault(BDDataComponents.ISTACK_SLOTS, new ArrayList<>());
 
             FoodData playerFoodState = player.getFoodData();
@@ -93,51 +99,40 @@ public class NetFeederItem extends BaseMachineItem
             {
                 UnifiedStorage storage = NetedItem.getNet(stack).getUnifiedStorage();
 
-                // 尝试取出一个Food
-                KeyAmount foodCache = null;
+                // 按过滤槽的顺序找第一种合适的食物
+                ItemStackKey foodKey = null;
+                search:
                 for (KeyAmount filter : filterSlots)
                 {
-                    for (KeyAmount storedStack : storage.getStorage())
+                    // 只查与过滤项同种的变体，由存储的模糊匹配索引给出
+                    for (KeyAmount storedStack : storage.getFuzzyMatches(filter.key()))
                     {
-                        // isSame会在最后变为引用比较，所以无需担心，这个比较即使对于大存储来说也非常迅速
                         if (storedStack.key() instanceof ItemStackKey itemStackKey
-                                && itemStackKey.isSame(filter.key())
-                                && itemStackKey.getReadOnlyStack().get(DataComponents.FOOD) != null)
+                                && suits(itemStackKey, player, playerFoodState, feederMode))
                         {
-                            foodCache = new KeyAmount(storedStack.key(), 1);
-                            break;
+                            foodKey = itemStackKey;
+                            break search;
                         }
                     }
                 }
 
-                if (foodCache != null)
+                if (foodKey != null)
                 {
-                    KeyAmount foodToFeed = storage.extract(foodCache.key(), foodCache.amount(), false, false);
-                    if (!foodToFeed.isEmpty() && foodToFeed.key() instanceof ItemStackKey foodKey)
+                    ItemStack foodStack = foodKey.copyStackWithCount(1);
+                    // 从网络取到了才吃
+                    if (!storage.extract(foodKey, 1, false, false).isEmpty())
                     {
-                        ItemStack foodStack = foodKey.copyStackWithCount(foodCache.amount());
-                        Item foodItem = foodStack.getItem();
-                        FoodProperties foodProperties = foodStack.get(DataComponents.FOOD);
-                        // 实际执行效果前对饱食度和饱和度进行二次判断
-                        if (foodProperties != null)
+                        // 碗、瓶等剩余物由 ItemStack 的方法给出，Item 的同名方法不处理
+                        ItemStack remaining = EventHooks.onItemUseFinish(player, foodStack.copy(), 0, foodStack.finishUsingItem(level, player));
+                        if (!remaining.isEmpty())
                         {
-                            if ((feederMode == FeederMode.SATURATION_KEEP && foodProperties.saturation() > 0)
-                                    || (feederMode != FeederMode.SATURATION_KEEP && foodProperties.nutrition() > 0))
+                            // 剩余堆叠插送回去
+                            KeyAmount remainingAgain = storage.insert(new ItemStackKey(remaining), remaining.getCount(), false);
+                            if (!remainingAgain.isEmpty()) //防止某些带NBT物品改变NBT导致存储的种类不够用
                             {
-                                ItemStack remaining = EventHooks.onItemUseFinish(player, foodStack.copy(), 0, foodItem.finishUsingItem(foodStack, level, player));
-                                if (!remaining.isEmpty())
-                                {
-                                    // 剩余堆叠插送回去
-                                    KeyAmount remainingAgain = storage.insert(new ItemStackKey(remaining), remaining.getCount(), false);
-                                    if (!remainingAgain.isEmpty()) //防止某些带NBT物品改变NBT导致存储的种类不够用
-                                    {
-                                        player.drop((ItemStack) remainingAgain.toStack(), false, net.minecraft.util.Prediction.SERVER_ONLY);
-                                    }
-                                }
-                                return;
+                                player.drop((ItemStack) remainingAgain.toStack(), false, net.minecraft.util.Prediction.SERVER_ONLY);
                             }
                         }
-                        storage.insert(foodToFeed.key(), foodToFeed.amount(), false); // 如果没能步入食用，则在此处将堆叠插回
                     }
                 }
 
@@ -153,8 +148,23 @@ public class NetFeederItem extends BaseMachineItem
             case HUNGER_TO_EAT -> playerFoodState.getFoodLevel() <= 2;
             case NORMAL -> playerFoodState.getFoodLevel() <= 10;
             case SATURATION_KEEP -> playerFoodState.getSaturationLevel() <= 0;
-            case CRAZY -> playerFoodState.getFoodLevel() < 20;
-            default -> false;
+            case CRAZY, NO_WASTE -> playerFoodState.getFoodLevel() < FoodConstants.MAX_FOOD;
+        };
+    }
+
+    // 保持饱和要有饱和度，其他模式要能恢复饱食度；不浪费时恢复的量还要能全部吃下
+    private static boolean suits(ItemStackKey key, Player player, FoodData playerFoodState, FeederMode feederMode)
+    {
+        // 没有可食用组件的食物吃不下去，选中它会一直占着位置
+        FoodProperties food = key.getReadOnlyStack().get(DataComponents.FOOD);
+        if (food == null || !key.getReadOnlyStack().has(DataComponents.CONSUMABLE))
+            return false;
+        return switch (feederMode)
+        {
+            case SATURATION_KEEP -> food.saturation() > 0;
+            case NO_WASTE ->
+                    food.nutrition() > 0 && playerFoodState.getFoodLevel() + food.nutrition() <= FoodConstants.MAX_FOOD;
+            default -> food.nutrition() > 0;
         };
     }
 
@@ -191,7 +201,7 @@ public class NetFeederItem extends BaseMachineItem
     }
 
     @Override
-    public int getTicksPerWork()
+    public int getTicksPerWork(@NotNull ItemStack stack, @NotNull ServerLevel level, @NotNull Entity entity, @Nullable EquipmentSlot slot)
     {
         return 10;
     }

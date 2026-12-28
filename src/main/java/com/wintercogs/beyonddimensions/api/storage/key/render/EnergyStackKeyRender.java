@@ -4,7 +4,6 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackRender;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EnergyStackKey;
 import com.wintercogs.beyonddimensions.util.IngredientRenderer;
-import com.wintercogs.beyonddimensions.util.StringFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -57,31 +56,6 @@ public class EnergyStackKeyRender implements IStackRender
     }
 
     @Override
-    public void renderAmount(GuiGraphicsExtractor gui, long amount, int x, int y)
-    {
-        String text = getCountText(amount);
-        if (text.isEmpty()) return;
-
-        float scale = 0.666f;
-        var pose = gui.pose();
-        pose.pushMatrix();
-        pose.scale(scale, scale);
-
-        int w = Minecraft.getInstance().font.width(text);
-        final int X = (int) ((x - 1 + 16.0f + 2.0f - w * 0.666f) / 0.666f);
-        final int Y = (int) ((y - 1 + 16.0f - 5.0f * 0.666f) / 0.666f);
-        gui.text(Minecraft.getInstance().font, text, X, Y, 0xFFFFFFFF);
-        pose.popMatrix();
-    }
-
-    @Override
-    public String getCountText(long count)
-    {
-        if (count < 0) return "";
-        return StringFormat.formatCount(count);
-    }
-
-    @Override
     public Component getDisplayName(IStackKey<?> key)
     {
         // 使用最小非空渲染栈的名称
@@ -124,7 +98,7 @@ public class EnergyStackKeyRender implements IStackRender
                 mouseX, mouseY,
                 DefaultTooltipPositioner.INSTANCE,
                 null,
-                false
+                TOOLTIP_TITLE_LINES
         );
     }
 }

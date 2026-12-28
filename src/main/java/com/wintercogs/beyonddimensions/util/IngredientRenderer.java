@@ -1,7 +1,7 @@
 package com.wintercogs.beyonddimensions.util;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
 // 参考自jei的IIngredientRenderer接口以及FluidTankRenderer类
@@ -28,7 +28,7 @@ public class IngredientRenderer
                 int y = yStart - ((yTile + 1) * TEXTURE_SIZE);
                 if (width > 0 && height > 0)
                 {
-                    guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, width, (int) height, color);
+                    guiGraphics.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, width, (int) height, color);
                 }
             }
         }

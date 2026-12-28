@@ -1,12 +1,10 @@
 package com.wintercogs.beyonddimensions.client.init;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.wintercogs.beyonddimensions.api.ButtonState;
 import com.wintercogs.beyonddimensions.api.ids.BDConstants;
 import com.wintercogs.beyonddimensions.client.gui.MagnetToggleType;
 import com.wintercogs.beyonddimensions.client.gui.NetMenuType;
 import com.wintercogs.beyonddimensions.config.ClientConfigRuntime;
-import com.wintercogs.beyonddimensions.config.CommonConfigRuntime;
 import com.wintercogs.beyonddimensions.network.packet.c2s.*;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -129,14 +127,7 @@ public class BDShortKeys
                 return;
             }
 
-            if (CommonConfigRuntime.uiCraftButton == ButtonState.ENABLED)
-            {
-                ClientPacketDistributor.sendToServer(new OpenNetGuiPacket(player.getStringUUID(), NetMenuType.NET_CRAFT_MENU));
-            }
-            else if (CommonConfigRuntime.uiCraftButton == ButtonState.DISABLED)
-            {
-                ClientPacketDistributor.sendToServer(new OpenNetGuiPacket(player.getStringUUID(), NetMenuType.NET_MENU));
-            }
+            ClientPacketDistributor.sendToServer(new OpenNetGuiPacket(player.getStringUUID(), NetMenuType.NET_MENU));
         });
         BDShortKeys.registerKey(OPEN_TERMINAL_QUICK_KEY, () -> {
             LocalPlayer player = Minecraft.getInstance().player;
@@ -146,7 +137,7 @@ public class BDShortKeys
                 return;
             }
 
-            ClientPacketDistributor.sendToServer(new OpenNetGuiPacket(player.getStringUUID(), NetMenuType.NET_CRAFT_TERMINAL));
+            ClientPacketDistributor.sendToServer(new OpenNetGuiPacket(player.getStringUUID(), NetMenuType.NET_TERMINAL));
         });
         BDShortKeys.registerKey(MAIN_HAND_ITEM_TRANSFER_KEY, () -> {
             Player player = Minecraft.getInstance().player;
@@ -237,6 +228,8 @@ public class BDShortKeys
 
             ClientPacketDistributor.sendToServer(new PrimaryNetSwitchActionPacket(com.wintercogs.beyonddimensions.api.dimensionnet.PrimaryNetSwitchAction.CYCLE_NEXT, -1));
         });
+        // 未注册的分类在按键设置里没有固定的位置
+        event.registerCategory(BDShortCutKeyCategory);
         for (KeyMapping keyMapping : KEY_MAPPINGS)
         {
             event.register(keyMapping);

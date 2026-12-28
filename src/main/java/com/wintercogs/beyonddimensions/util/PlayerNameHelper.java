@@ -1,10 +1,9 @@
 package com.wintercogs.beyonddimensions.util;
 
-import com.mojang.authlib.GameProfile;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 
-import java.util.Optional;
 import java.util.UUID;
 
 public class PlayerNameHelper
@@ -31,14 +30,7 @@ public class PlayerNameHelper
         }
 
         // 缓存查询
-        var services = infoProvider.services();
-        Optional<GameProfile> profileInfo = services.profileResolver().fetchById(uuid);
-        if (profileInfo.isPresent())
-        {
-            GameProfile profile = profileInfo.get();
-            return profile.name();
-        }
-
-        return UNKNOWN_PLAYER;
+        // profileResolver 会在当前线程联网查询，这里只读本地的 usercache.json
+        return infoProvider.services().nameToIdCache().get(uuid).map(NameAndId::name).orElse(UNKNOWN_PLAYER);
     }
 }

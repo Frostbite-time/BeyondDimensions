@@ -1,16 +1,16 @@
 package com.wintercogs.beyonddimensions.common.command;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.LongArgumentType;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.ids.BDConstants;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.LongArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -28,7 +28,7 @@ public final class ServerCommands
     {
         event.getDispatcher().register(
                 Commands.literal("bdtools")
-                        .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+                        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                         .then(
                                 Commands.literal("network")
                                         // --------------------
@@ -37,17 +37,17 @@ public final class ServerCommands
                                         .then(
                                                 Commands.literal("setOwner")
                                                         .then(
-                                                                Commands.argument("netId", IntegerArgumentType.integer(0))
+                                                                Commands.argument("netId", IntegerArgument.integer(0))
                                                                         .executes(ctx -> setOwner(
                                                                                 ctx.getSource(),
-                                                                                IntegerArgumentType.getInteger(ctx, "netId"),
+                                                                                IntegerArgument.getInteger(ctx, "netId"),
                                                                                 null
                                                                         ))
                                                                         .then(
                                                                                 Commands.argument("player", EntityArgument.player())
                                                                                         .executes(ctx -> setOwner(
                                                                                                 ctx.getSource(),
-                                                                                                IntegerArgumentType.getInteger(ctx, "netId"),
+                                                                                                IntegerArgument.getInteger(ctx, "netId"),
                                                                                                 EntityArgument.getPlayer(ctx, "player")
                                                                                         ))
                                                                         )
@@ -60,12 +60,12 @@ public final class ServerCommands
                                         .then(
                                                 Commands.literal("addManager")
                                                         .then(
-                                                                Commands.argument("netId", IntegerArgumentType.integer(0))
+                                                                Commands.argument("netId", IntegerArgument.integer(0))
                                                                         .then(
                                                                                 Commands.argument("player", EntityArgument.player())
                                                                                         .executes(ctx -> addManager(
                                                                                                 ctx.getSource(),
-                                                                                                IntegerArgumentType.getInteger(ctx, "netId"),
+                                                                                                IntegerArgument.getInteger(ctx, "netId"),
                                                                                                 EntityArgument.getPlayer(ctx, "player")
                                                                                         ))
                                                                         )
@@ -74,12 +74,12 @@ public final class ServerCommands
                                         .then(
                                                 Commands.literal("removeManager")
                                                         .then(
-                                                                Commands.argument("netId", IntegerArgumentType.integer(0))
+                                                                Commands.argument("netId", IntegerArgument.integer(0))
                                                                         .then(
                                                                                 Commands.argument("player", EntityArgument.player())
                                                                                         .executes(ctx -> removeManager(
                                                                                                 ctx.getSource(),
-                                                                                                IntegerArgumentType.getInteger(ctx, "netId"),
+                                                                                                IntegerArgument.getInteger(ctx, "netId"),
                                                                                                 EntityArgument.getPlayer(ctx, "player")
                                                                                         ))
                                                                         )
@@ -92,12 +92,12 @@ public final class ServerCommands
                                         .then(
                                                 Commands.literal("addPlayer")
                                                         .then(
-                                                                Commands.argument("netId", IntegerArgumentType.integer(0))
+                                                                Commands.argument("netId", IntegerArgument.integer(0))
                                                                         .then(
                                                                                 Commands.argument("player", EntityArgument.player())
                                                                                         .executes(ctx -> addPlayer(
                                                                                                 ctx.getSource(),
-                                                                                                IntegerArgumentType.getInteger(ctx, "netId"),
+                                                                                                IntegerArgument.getInteger(ctx, "netId"),
                                                                                                 EntityArgument.getPlayer(ctx, "player")
                                                                                         ))
                                                                         )
@@ -106,12 +106,12 @@ public final class ServerCommands
                                         .then(
                                                 Commands.literal("removePlayer")
                                                         .then(
-                                                                Commands.argument("netId", IntegerArgumentType.integer(0))
+                                                                Commands.argument("netId", IntegerArgument.integer(0))
                                                                         .then(
                                                                                 Commands.argument("player", EntityArgument.player())
                                                                                         .executes(ctx -> removePlayer(
                                                                                                 ctx.getSource(),
-                                                                                                IntegerArgumentType.getInteger(ctx, "netId"),
+                                                                                                IntegerArgument.getInteger(ctx, "netId"),
                                                                                                 EntityArgument.getPlayer(ctx, "player")
                                                                                         ))
                                                                         )
@@ -134,21 +134,21 @@ public final class ServerCommands
                                                                         ))
                                                                         // /bdtools network create <player> <slotCapacity>
                                                                         .then(
-                                                                                Commands.argument("slotCapacity", LongArgumentType.longArg(1))
+                                                                                Commands.argument("slotCapacity", LongArgument.longArg(1))
                                                                                         .executes(ctx -> createNetForPlayer(
                                                                                                 ctx.getSource(),
                                                                                                 EntityArgument.getPlayer(ctx, "player"),
-                                                                                                LongArgumentType.getLong(ctx, "slotCapacity"),
+                                                                                                LongArgument.getLong(ctx, "slotCapacity"),
                                                                                                 null
                                                                                         ))
                                                                                         // /bdtools network create <player> <slotCapacity> <slotMaxSize>
                                                                                         .then(
-                                                                                                Commands.argument("slotMaxSize", IntegerArgumentType.integer(1))
+                                                                                                Commands.argument("slotMaxSize", IntegerArgument.integer(1))
                                                                                                         .executes(ctx -> createNetForPlayer(
                                                                                                                 ctx.getSource(),
                                                                                                                 EntityArgument.getPlayer(ctx, "player"),
-                                                                                                                LongArgumentType.getLong(ctx, "slotCapacity"),
-                                                                                                                IntegerArgumentType.getInteger(ctx, "slotMaxSize")
+                                                                                                                LongArgument.getLong(ctx, "slotCapacity"),
+                                                                                                                IntegerArgument.getInteger(ctx, "slotMaxSize")
                                                                                                         ))
                                                                                         )
                                                                         )
@@ -161,10 +161,10 @@ public final class ServerCommands
                                         .then(
                                                 Commands.literal("deleteNet")
                                                         .then(
-                                                                Commands.argument("netId", IntegerArgumentType.integer(0))
+                                                                Commands.argument("netId", IntegerArgument.integer(0))
                                                                         .executes(ctx -> deleteNetById(
                                                                                 ctx.getSource(),
-                                                                                IntegerArgumentType.getInteger(ctx, "netId")
+                                                                                IntegerArgument.getInteger(ctx, "netId")
                                                                         ))
                                                         )
                                         )
@@ -294,7 +294,7 @@ public final class ServerCommands
                                           @Nullable Integer slotMaxSizeOverride)
     {
         // 对方不能已有网络
-        DimensionsNet existing = DimensionsNet.getNetFromPlayer(target);
+        DimensionsNet existing = DimensionsNet.getPrimaryNetFromPlayer(target);
         if (existing != null)
         {
             source.sendFailure(Component.literal("Player already has a network: player=" + target.getGameProfile().name() + ", netId=" + existing.getId()));
@@ -342,7 +342,7 @@ public final class ServerCommands
 
     private static int deleteNetByPlayer(CommandSourceStack source, ServerPlayer target)
     {
-        DimensionsNet net = DimensionsNet.getNetFromPlayer(target);
+        DimensionsNet net = DimensionsNet.getPrimaryNetFromPlayer(target);
         if (net == null)
         {
             source.sendFailure(Component.literal("Player does not belong to any network: player=" + target.getGameProfile().name()));

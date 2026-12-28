@@ -28,7 +28,7 @@ public interface IStackKey<T>
                     IStackKey::getTypeId,  // 分发到具体实现的编解码器
                     id -> {
                         IStackKey<?> type = StackKeyRegistry.getType(id);
-                        return type.codec(); // A → MapCodec
+                        return type.codec(); // 该类型的 MapCodec
                     }
             );
 
@@ -175,6 +175,14 @@ public interface IStackKey<T>
      * 检查2个实例是否能模糊匹配，即：2个物品，是否为同一种物品，不管NBT等数据
      */
     boolean isSame(IStackKey<?> other);
+
+    /**
+     * 模糊匹配的分组：{@link #isSame} 为真的两个键，类型 id 与分组必须都相等。默认为 {@link #getSource()}
+     */
+    default Object fuzzyGroup()
+    {
+        return getSource();
+    }
 
     /**
      * 检查2个实例是否能精确匹配，即：2个物品，种类、NBT等数据是否一致

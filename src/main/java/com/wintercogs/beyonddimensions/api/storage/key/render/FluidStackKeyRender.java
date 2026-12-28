@@ -62,30 +62,9 @@ public class FluidStackKeyRender implements IStackRender
     }
 
     @Override
-    public void renderAmount(GuiGraphicsExtractor gui, long amount, int x, int y)
-    {
-        // 渲染数量文本（右下角）
-        String text = getCountText(amount);
-        if (text.isEmpty()) return;
-
-        float scale = 0.666f;
-        var pose = gui.pose();
-        pose.pushMatrix();
-        pose.scale(scale, scale);
-
-        int w = Minecraft.getInstance().font.width(text);
-        final int X = (int) ((x - 1 + 16.0f + 2.0f - w * 0.666f) / 0.666f);
-        final int Y = (int) ((y - 1 + 16.0f - 5.0f * 0.666f) / 0.666f);
-
-        gui.text(Minecraft.getInstance().font, text, X, Y, 0xFFFFFFFF);
-        pose.popMatrix();
-    }
-
-    @Override
     public String getCountText(long count)
     {
-        if (count < 0) return "";
-        return StringFormat.formatBucket(count);
+        return count < 0 ? "" : StringFormat.formatBucket(count);
     }
 
     @Override
@@ -136,7 +115,7 @@ public class FluidStackKeyRender implements IStackRender
                 mouseX, mouseY,
                 DefaultTooltipPositioner.INSTANCE,
                 null,
-                false
+                TOOLTIP_TITLE_LINES
         );
     }
 }

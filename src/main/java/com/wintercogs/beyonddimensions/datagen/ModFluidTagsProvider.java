@@ -1,6 +1,5 @@
 package com.wintercogs.beyonddimensions.datagen;
 
-import com.wintercogs.beyonddimensions.api.ids.BDConstants;
 import com.wintercogs.beyonddimensions.common.init.BDFluids;
 import com.wintercogs.beyonddimensions.integration.IIntegrationModule;
 import com.wintercogs.beyonddimensions.integration.IntegrationManager;
@@ -8,6 +7,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.tags.FluidTagsProvider;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.common.Tags;
@@ -19,7 +19,7 @@ public class ModFluidTagsProvider extends FluidTagsProvider
 {
     public ModFluidTagsProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> provider)
     {
-        super(output, provider, BDConstants.MODID);
+        super(output, provider);
     }
 
     @Override
@@ -31,10 +31,14 @@ public class ModFluidTagsProvider extends FluidTagsProvider
     @Override
     protected void addTags(@NotNull HolderLookup.Provider provider)
     {
-        // 把源体 + 流动体都塞进 c:experience
+        // 26.4 起源体与流动体是同一种流体，放进 c:experience 即可
         tag(Tags.Fluids.EXPERIENCE)
-                .add(BDFluids.XP_FLUID.source().getKey())
-                .add(BDFluids.XP_FLUID.flowing().getKey());
+                .add(BDFluids.XP_FLUID.source().key());
+        // 玩家能在其中游泳，生物能浮起
+        tag(FluidTags.SWIMMABLE)
+                .add(BDFluids.XP_FLUID.source().key());
+        tag(FluidTags.ENTITY_FLOATABLE)
+                .add(BDFluids.XP_FLUID.source().key());
 
         IntegrationManager.onFluidTagDatagen(provider, new IIntegrationModule.FluidTagAppender()
         {

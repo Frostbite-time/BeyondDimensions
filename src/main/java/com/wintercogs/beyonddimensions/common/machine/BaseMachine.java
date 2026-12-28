@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.common.machine;
 
 import net.minecraft.server.level.ServerLevel;
+import com.wintercogs.beyonddimensions.common.machine.setting.RedStoneControlMode;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;

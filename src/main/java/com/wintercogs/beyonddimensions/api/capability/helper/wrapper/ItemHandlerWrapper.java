@@ -5,7 +5,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.NotNull;
 
 public class ItemHandlerWrapper implements IStackHandlerWrapper<ItemStack>
@@ -54,39 +54,33 @@ public class ItemHandlerWrapper implements IStackHandlerWrapper<ItemStack>
     }
 
     @Override
-    public long insert(int slot, ItemStack stack, boolean sim)
+    public long insert(int slot, ItemStack stack, TransactionContext transaction)
     {
-        if (slot < 0 || slot >= getSlots() || stack == null || stack.isEmpty()) return 0L;
+        if (stack == null || stack.isEmpty()) return 0L;
+        // 槽位可能刚刚消失：什么都没有放入，全部退回
+        if (slot < 0 || slot >= getSlots()) return stack.getCount();
 
         int request = Math.max(0, stack.getCount());
         if (request == 0) return 0L;
 
-        try (Transaction tx = Transaction.openRoot())
-        {
-            int inserted = itemHandler.insert(slot, ItemResource.of(stack), request, tx);
-            if (!sim) tx.commit();
-            return Math.max(0L, (long) request - inserted);
-        }
+        int inserted = itemHandler.insert(slot, ItemResource.of(stack), request, transaction);
+        return Math.max(0L, (long) request - inserted);
     }
 
     @Override
-    public long insert(ItemStack stack, boolean sim)
+    public long insert(ItemStack stack, TransactionContext transaction)
     {
         if (stack == null || stack.isEmpty()) return 0L;
 
         int request = Math.max(0, stack.getCount());
         if (request == 0) return 0L;
 
-        try (Transaction tx = Transaction.openRoot())
-        {
-            int inserted = itemHandler.insert(ItemResource.of(stack), request, tx);
-            if (!sim) tx.commit();
-            return Math.max(0L, (long) request - inserted);
-        }
+        int inserted = itemHandler.insert(ItemResource.of(stack), request, transaction);
+        return Math.max(0L, (long) request - inserted);
     }
 
     @Override
-    public long extract(int slot, long amount, boolean sim)
+    public long extract(int slot, long amount, TransactionContext transaction)
     {
         if (slot < 0 || slot >= getSlots() || amount <= 0L) return 0L;
 
@@ -94,27 +88,19 @@ public class ItemHandlerWrapper implements IStackHandlerWrapper<ItemStack>
         if (resource.isEmpty()) return 0L;
 
         int request = (int) Math.min(amount, Integer.MAX_VALUE);
-        try (Transaction tx = Transaction.openRoot())
-        {
-            int extracted = itemHandler.extract(slot, resource, request, tx);
-            if (!sim) tx.commit();
-            return Math.max(0L, extracted);
-        }
+        int extracted = itemHandler.extract(slot, resource, request, transaction);
+        return Math.max(0L, extracted);
     }
 
     @Override
-    public long extract(ItemStack stack, boolean sim)
+    public long extract(ItemStack stack, TransactionContext transaction)
     {
         if (stack == null || stack.isEmpty()) return 0L;
 
         int request = Math.max(0, stack.getCount());
         if (request == 0) return 0L;
 
-        try (Transaction tx = Transaction.openRoot())
-        {
-            int extracted = itemHandler.extract(ItemResource.of(stack), request, tx);
-            if (!sim) tx.commit();
-            return Math.max(0L, extracted);
-        }
+        int extracted = itemHandler.extract(ItemResource.of(stack), request, transaction);
+        return Math.max(0L, extracted);
     }
 }
