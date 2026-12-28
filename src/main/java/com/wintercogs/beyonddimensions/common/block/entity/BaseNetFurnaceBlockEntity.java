@@ -907,12 +907,12 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
     protected void loadAdditional(@NotNull ValueInput input)
     {
         super.loadAdditional(input);
-        this.inputFilterSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "input_filter_slots"));
-        this.fuelFilterSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "fuel_filter_slots"));
-        this.inputStorageSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "input_storage_slots"));
-        this.outputStorageSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "output_storage_slots"));
-        this.fuelStorageSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "fuel_storage_slots"));
-        this.fuelReturnSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "fuel_return_slots"));
+        this.inputFilterSlots.deserializeNBT(input.lookup(), BDSaveData.storage(input, "input_filter_slots"));
+        this.fuelFilterSlots.deserializeNBT(input.lookup(), BDSaveData.storage(input, "fuel_filter_slots"));
+        this.inputStorageSlots.deserializeNBT(input.lookup(), BDSaveData.storage(input, "input_storage_slots"));
+        this.outputStorageSlots.deserializeNBT(input.lookup(), BDSaveData.storage(input, "output_storage_slots"));
+        this.fuelStorageSlots.deserializeNBT(input.lookup(), BDSaveData.storage(input, "fuel_storage_slots"));
+        this.fuelReturnSlots.deserializeNBT(input.lookup(), BDSaveData.storage(input, "fuel_return_slots"));
         this.litTime = readTimes(input, "lit_time");
         this.litDuration = readTimes(input, "lit_duration");
         this.cookTime = readTimes(input, "cook_time");

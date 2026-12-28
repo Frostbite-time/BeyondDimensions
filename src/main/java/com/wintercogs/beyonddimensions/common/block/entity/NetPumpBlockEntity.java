@@ -208,7 +208,7 @@ public class NetPumpBlockEntity extends BaseMachineBlockEntity implements MenuPr
     protected void loadAdditional(@NotNull ValueInput input)
     {
         super.loadAdditional(input);
-        filterSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "filter_slots"));
+        filterSlots.deserializeNBT(input.lookup(), BDSaveData.storage(input, "filter_slots"));
     }
 
     @Override

@@ -9,6 +9,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.ErrorData;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
+import com.wintercogs.beyonddimensions.util.LegacyItemData;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -963,6 +964,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     public CompoundTag serializeNBT(HolderGetter.Provider provider)
     {
         CompoundTag tag = new CompoundTag();
+        LegacyItemData.markVersion(tag, LegacyItemData.currentVersion());
         tag.putLong("slot_capacity", this.slotCapacity);
         tag.putInt("slot_max_size", this.slotMaxSize);
 
@@ -1026,6 +1028,7 @@ public abstract class AbstractUnorderedStackHandler implements IStackHandler
     private void readEntries(HolderGetter.Provider provider, CompoundTag tag)
     {
         resetContents();
+        LegacyItemData.updateStorage(tag);
 
         slotCapacity = tag.getLongOr("slot_capacity", Long.MAX_VALUE);
         slotMaxSize = tag.getIntOr("slot_max_size", Integer.MAX_VALUE);

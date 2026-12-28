@@ -4,6 +4,7 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.common.init.BDBlockEntities;
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetTerminalMenu;
 import com.wintercogs.beyonddimensions.util.BDSaveData;
+import com.wintercogs.beyonddimensions.util.LegacyItemData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -24,6 +25,8 @@ import java.util.List;
 
 public class NetTerminalBlockEntity extends NetedBlockEntity implements MenuProvider
 {
+    private static final String CRAFT_ITEMS_VERSION = "craft_items_version";
+
     // 旧版本存在终端里的合成格物品，打开或拆除终端时还给玩家
     private final NonNullList<ItemStack> craftItems = NonNullList.withSize(9, ItemStack.EMPTY);
 
@@ -60,7 +63,10 @@ public class NetTerminalBlockEntity extends NetedBlockEntity implements MenuProv
     {
         super.loadAdditional(input);
         int i = 0;
-        List<ItemStack> saved = BDSaveData.stacks(input, "craft_items");
+        List<ItemStack> saved = BDSaveData.stacks(input, "craft_items", input.getIntOr(CRAFT_ITEMS_VERSION, LegacyItemData.currentVersion()));
+        // 1.21.1 的键名是 CraftItems
+        if (saved.isEmpty())
+            saved = BDSaveData.stacks(input, "CraftItems", LegacyItemData.VERSION_1_21_1);
         for (ItemStack stack : saved)
         {
             if (i >= craftItems.size())
@@ -83,6 +89,7 @@ public class NetTerminalBlockEntity extends NetedBlockEntity implements MenuProv
         if (craftItems.stream().allMatch(ItemStack::isEmpty))
             return;
         ValueOutput.TypedOutputList<ItemStack> list = output.list("craft_items", BDSaveData.STACK_OR_ERROR);
+        output.putInt(CRAFT_ITEMS_VERSION, LegacyItemData.currentVersion());
         for (ItemStack stack : craftItems)
         {
             list.add(stack);

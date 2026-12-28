@@ -1,8 +1,11 @@
 package com.wintercogs.beyonddimensions.common.block.entity;
 
+import com.wintercogs.beyonddimensions.BeyondDimensions;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.event.dimensionnet.NetedBlockEvent;
 import com.wintercogs.beyonddimensions.common.block.NetedBlock;
+import com.wintercogs.beyonddimensions.util.BDSaveData;
+import com.wintercogs.beyonddimensions.util.SaveOrigin;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderGetter;
@@ -254,6 +257,13 @@ public abstract class NetedBlockEntity extends BlockEntity
     // 没有这个字段时保持原值；旧存档的键名是 netId
     private void readNetId(ValueInput input)
     {
+        // 先用其他 26.x 打开过的 1.21.1 存档没有导入旧网络，旧编号可能已经属于别人的网络，旧机器改为未绑定
+        if (BDSaveData.isMachineFrom1211(input) && SaveOrigin.ofWorld() != SaveOrigin.IMPORTED)
+        {
+            this.netId = -1;
+            BeyondDimensions.LOGGER.warn("Unbound {} at {}: it was placed on Minecraft 1.21.1, whose networks were not imported into this world", getType().builtInRegistryHolder().key().identifier(), worldPosition);
+            return;
+        }
         this.netId = input.getIntOr(NET_ID, input.getIntOr(LEGACY_NET_ID, this.netId));
     }
 

@@ -25,11 +25,20 @@ public final class BDSaveData
     /**
      * 读不出或写不出的堆叠换成错误数据，留在原来的位置
      */
-    public static final Codec<ItemStack> STACK_OR_ERROR = Codec.of(BDSaveData::encodeStack, Codec.withAlternative(ItemStack.OPTIONAL_CODEC,
+    public static final Codec<ItemStack> STACK_OR_ERROR = Codec.of(BDSaveData::encodeStack, Codec.withAlternative(
+            Codec.withAlternative(ItemStack.OPTIONAL_CODEC, Codec.PASSTHROUGH.flatXmap(BDSaveData::parseOldStack, stack -> DataResult.error(() -> "Read only"))),
             Codec.PASSTHROUGH.xmap(unreadable -> ErrorData.wrapStack(unreadable.convert(NbtOps.INSTANCE).getValue()), stack -> new Dynamic<>(NbtOps.INSTANCE))));
 
     private BDSaveData()
     {
+    }
+
+    // 读不出时按 1.21.1 的数据再试一次
+    private static <T> DataResult<ItemStack> parseOldStack(Dynamic<T> stack)
+    {
+        Tag raw = stack.convert(NbtOps.INSTANCE).getValue();
+        Tag updated = LegacyItemData.updateStack(raw, LegacyItemData.VERSION_1_21_1);
+        return ItemStack.OPTIONAL_CODEC.parse(stack.getOps(), NbtOps.INSTANCE.convertTo(stack.getOps(), updated));
     }
 
     private static <T> DataResult<T> encodeStack(ItemStack stack, DynamicOps<T> ops, T prefix)
@@ -58,13 +67,32 @@ public final class BDSaveData
     }
 
     /**
-     * key 下的物品堆叠列表；读不出的堆叠换成错误数据
+     * input 是否为 1.21.1 写下的方块实体。只有那时的方块实体 id 带这个后缀，见 BDBlockEntities 里的别名
      */
-    public static List<ItemStack> stacks(ValueInput input, String key)
+    public static boolean isMachineFrom1211(ValueInput input)
+    {
+        return input.getStringOr("id", "").endsWith("_block_entity");
+    }
+
+    /**
+     * key 下的存储处理器 NBT；1.21.1 写下的机器记下数据版本，读取时据此转换
+     */
+    public static CompoundTag storage(ValueInput input, String key)
+    {
+        CompoundTag storage = compound(input, key);
+        if (isMachineFrom1211(input))
+            LegacyItemData.markVersion(storage, LegacyItemData.VERSION_1_21_1);
+        return storage;
+    }
+
+    /**
+     * key 下的物品堆叠列表，写入时的数据版本为 version；读不出的堆叠换成错误数据
+     */
+    public static List<ItemStack> stacks(ValueInput input, String key, int version)
     {
         var ops = RegistryOps.create(NbtOps.INSTANCE, input.lookup());
         return whole(input).getListOrEmpty(key).stream()
-                .map(stack -> STACK_OR_ERROR.parse(ops, stack).result().orElse(ItemStack.EMPTY))
+                .map(stack -> STACK_OR_ERROR.parse(ops, LegacyItemData.updateStack(stack, version)).result().orElse(ItemStack.EMPTY))
                 .toList();
     }
 

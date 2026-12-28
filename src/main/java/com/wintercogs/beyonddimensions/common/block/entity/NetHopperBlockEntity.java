@@ -355,7 +355,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
     protected void loadAdditional(@NotNull ValueInput input)
     {
         super.loadAdditional(input);
-        filterSlots.deserializeNBT(input.lookup(), BDSaveData.compound(input, "filter_slots"));
+        filterSlots.deserializeNBT(input.lookup(), BDSaveData.storage(input, "filter_slots"));
     }
 
     @Override

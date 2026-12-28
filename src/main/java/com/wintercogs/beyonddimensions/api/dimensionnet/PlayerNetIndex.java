@@ -192,6 +192,20 @@ final class PlayerNetIndex extends SavedData
     }
 
     /**
+     * 恢复旧存档中玩家的主网络，已有记录时保留现有的。
+     *
+     * @param playerId 玩家 UUID
+     * @param netId    网络 ID
+     */
+    void importPrimary(UUID playerId, int netId)
+    {
+        if (primaryNetIds.putIfAbsent(playerId, netId) == null)
+        {
+            setDirty();
+        }
+    }
+
+    /**
      * 从运行时成员网络组中移除一条玩家成员关系。
      * <p>
      * 如果移除的是当前主网络，会自动回退到序号最小的剩余网络。

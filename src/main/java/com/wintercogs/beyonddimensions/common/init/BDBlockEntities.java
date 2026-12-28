@@ -108,8 +108,22 @@ public class BDBlockEntities
                     )
             );
 
+    // 1.21.1 的 0.9.x 把方块实体注册为 net_xxx_block_entity，升级上来的世界靠别名找到它们
+    private static void addLegacyAliases()
+    {
+        for (var entry : BLOCK_ENTITY_TYPES.getEntries())
+        {
+            Identifier id = entry.getId();
+            String base = id.getPath().endsWith("_block")
+                    ? id.getPath().substring(0, id.getPath().length() - "_block".length())
+                    : id.getPath();
+            BLOCK_ENTITY_TYPES.addAlias(id.withPath(base + "_block_entity"), id);
+        }
+    }
+
     public static void register(IEventBus eventBus)
     {
+        addLegacyAliases();
         BLOCK_ENTITY_TYPES.register(eventBus);
     }
 }

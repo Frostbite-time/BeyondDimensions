@@ -8,6 +8,7 @@ import com.mojang.serialization.DynamicOps;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
 import com.wintercogs.beyonddimensions.common.init.BDItems;
+import com.wintercogs.beyonddimensions.util.LegacyItemData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
@@ -198,6 +199,9 @@ public final class ErrorData
                     reason = e.toString();
                 }
                 Tag raw = ops.convertTo(NbtOps.INSTANCE, input);
+                Optional<IStackKey<?>> old = parseOld(strict, ops, raw);
+                if (old.isPresent())
+                    return DataResult.success(Pair.of(old.get(), ops.empty()));
                 Report report = REPORT.get();
                 if (report != null)
                     report.failed(raw, reason);
@@ -214,12 +218,29 @@ public final class ErrorData
         };
     }
 
+    // 按 1.21.1 的物品数据转换后再解析一次；其他资源没有可转换的内容，返回空
+    private static <T> Optional<IStackKey<?>> parseOld(Codec<IStackKey<?>> strict, DynamicOps<T> ops, Tag raw)
+    {
+        Tag updated = LegacyItemData.updateKey(raw, LegacyItemData.VERSION_1_21_1);
+        if (updated.equals(raw))
+            return Optional.empty();
+        try
+        {
+            return strict.parse(ops, NbtOps.INSTANCE.convertTo(ops, updated)).result();
+        }
+        catch (RuntimeException e)
+        {
+            return Optional.empty();
+        }
+    }
+
     private static <T> IStackKey<?> reread(Codec<IStackKey<?>> strict, DynamicOps<T> ops, Tag raw, IStackKey<?> wrapped)
     {
         Report report = REPORT.get();
         try
         {
-            Optional<IStackKey<?>> key = strict.parse(ops, NbtOps.INSTANCE.convertTo(ops, raw)).result();
+            Optional<IStackKey<?>> key = strict.parse(ops, NbtOps.INSTANCE.convertTo(ops, raw)).result()
+                    .or(() -> parseOld(strict, ops, raw));
             if (key.isPresent() && raw(key.get()) == null)
             {
                 if (report != null)

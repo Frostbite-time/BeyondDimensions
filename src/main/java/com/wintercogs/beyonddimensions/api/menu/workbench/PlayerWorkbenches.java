@@ -2,6 +2,7 @@ package com.wintercogs.beyonddimensions.api.menu.workbench;
 
 import com.wintercogs.beyonddimensions.common.init.BDAttachments;
 import com.wintercogs.beyonddimensions.util.BDSaveData;
+import com.wintercogs.beyonddimensions.util.LegacyItemData;
 import net.minecraft.core.NonNullList;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -23,6 +24,7 @@ import java.util.Map;
 public final class PlayerWorkbenches implements ValueIOSerializable
 {
     private static final String WORKBENCHES = "workbenches";
+    private static final String DATA_VERSION = "data_version";
 
     private final Map<Identifier, NonNullList<ItemStack>> items = new LinkedHashMap<>();
     private boolean keep;
@@ -86,6 +88,7 @@ public final class PlayerWorkbenches implements ValueIOSerializable
             var stacks = workbenches.list(entry.getKey().toString(), BDSaveData.STACK_OR_ERROR);
             entry.getValue().forEach(stacks::add);
         }
+        output.putInt(DATA_VERSION, LegacyItemData.currentVersion());
         output.putBoolean("keep", keep);
         output.putBoolean("return_to_storage", returnToStorage);
     }
@@ -95,19 +98,27 @@ public final class PlayerWorkbenches implements ValueIOSerializable
     {
         items.clear();
         ValueInput workbenches = input.childOrEmpty(WORKBENCHES);
+        int version = input.getIntOr(DATA_VERSION, LegacyItemData.unrecordedVersion());
         for (String key : BDSaveData.compound(input, WORKBENCHES).keySet())
         {
             Identifier id = Identifier.tryParse(key);
             if (id != null)
-                items.put(id, load(workbenches, key));
+                items.put(id, load(workbenches, key, version));
+        }
+        // 0.8.2 之前只有合成格，物品直接存在 items 里
+        if (!items.containsKey(StorageWorkbenchTypes.CRAFTING))
+        {
+            NonNullList<ItemStack> grid = load(input, "items", version);
+            if (!grid.isEmpty())
+                items.put(StorageWorkbenchTypes.CRAFTING, grid);
         }
         keep = input.getBooleanOr("keep", false);
         returnToStorage = input.getBooleanOr("return_to_storage", false);
     }
 
-    private static NonNullList<ItemStack> load(ValueInput input, String key)
+    private static NonNullList<ItemStack> load(ValueInput input, String key, int version)
     {
-        List<ItemStack> stacks = BDSaveData.stacks(input, key);
+        List<ItemStack> stacks = BDSaveData.stacks(input, key, version);
         NonNullList<ItemStack> out = NonNullList.withSize(stacks.size(), ItemStack.EMPTY);
         for (int i = 0; i < stacks.size(); i++)
             out.set(i, stacks.get(i));

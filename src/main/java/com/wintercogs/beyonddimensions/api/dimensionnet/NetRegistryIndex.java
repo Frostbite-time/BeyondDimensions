@@ -3,9 +3,12 @@ package com.wintercogs.beyonddimensions.api.dimensionnet;
 import com.mojang.serialization.Codec;
 import com.wintercogs.beyonddimensions.BeyondDimensions;
 import com.wintercogs.beyonddimensions.api.ids.BDConstants;
+import com.wintercogs.beyonddimensions.util.SaveOrigin;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -13,7 +16,9 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -33,6 +38,7 @@ final class NetRegistryIndex extends SavedData
     private static final String ACTIVE_NET_IDS = "active_net_ids";
     private static final String NEXT_NET_ID = "next_net_id";
     private static final String INITIALIZED = "initialized";
+    private static final String ORIGIN = "origin";
     private static final Pattern LEGACY_NET_FILE_PATTERN = Pattern.compile(Pattern.quote(DimensionsNet.NET_DATA_PREFIX) + "(\\d+)\\.dat");
     private static final Codec<NetRegistryIndex> CODEC = CompoundTag.CODEC.xmap(NetRegistryIndex::fromTag, NetRegistryIndex::toTag);
     private static final SavedDataType<NetRegistryIndex> SAVED_DATA_TYPE = new SavedDataType<>(
@@ -63,6 +69,11 @@ final class NetRegistryIndex extends SavedData
     private boolean incomplete;
 
     /**
+     * 世界与 1.21.1 的关系，决定没有记录版本的数据如何读取。
+     */
+    private SaveOrigin origin = SaveOrigin.CURRENT;
+
+    /**
      * 获取网络注册表数据，不存在时自动创建。
      *
      * @param server 当前服务端
@@ -85,7 +96,9 @@ final class NetRegistryIndex extends SavedData
         ListTag activeNetIds = tag.getListOrEmpty(ACTIVE_NET_IDS);
         activeNetIds.forEach(element -> element.asInt().ifPresent(netId -> index.observeExistingNet(netId, true)));
         index.nextNetId = Math.max(index.nextNetId, tag.getIntOr(NEXT_NET_ID, 0));
-        index.initialized = tag.getBooleanOr(INITIALIZED, false);
+        index.origin = SaveOrigin.CODEC.byName(tag.getStringOr(ORIGIN, ""), SaveOrigin.CURRENT);
+        // 不知道导入是否完成时当作已完成：重复导入会让已经取走的资源回来
+        index.initialized = tag.getBooleanOr(INITIALIZED, index.origin == SaveOrigin.IMPORTED);
         index.incomplete = !tag.contains(NEXT_NET_ID) || !tag.contains(INITIALIZED);
         return index;
     }
@@ -106,6 +119,7 @@ final class NetRegistryIndex extends SavedData
         tag.put(ACTIVE_NET_IDS, activeNetIdTags);
         tag.putInt(NEXT_NET_ID, nextNetId);
         tag.putBoolean(INITIALIZED, initialized);
+        tag.putString(ORIGIN, origin.getSerializedName());
         return tag;
     }
 
@@ -125,6 +139,7 @@ final class NetRegistryIndex extends SavedData
         }
 
         boolean changed = migrateLegacyData(server);
+        importFrom1211(server);
         changed |= !initialized || incomplete;
         initialized = true;
         incomplete = false;
@@ -255,6 +270,18 @@ final class NetRegistryIndex extends SavedData
         return changed;
     }
 
+    private void importFrom1211(MinecraftServer server)
+    {
+        if (origin != SaveOrigin.IMPORTED || !LegacyNetImport.hasOldData(server))
+        {
+            return;
+        }
+        observeExistingNet(LegacyNetImport.nextNetId(server) - 1, false);
+        // 上次导入中途退出时可能只存下一部分网络，这里补上其余的；已完成的导入不再重复
+        if (!initialized)
+            LegacyNetImport.run(server, netId -> observeExistingNet(netId, true), netId -> observeExistingNet(netId, false));
+    }
+
     static Path dataPath(MinecraftServer server)
     {
         return server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(BDConstants.MODID);
@@ -266,6 +293,78 @@ final class NetRegistryIndex extends SavedData
     static Path netFile(MinecraftServer server, int netId)
     {
         return dataPath(server).resolve(DimensionsNet.buildNetDataName(netId) + ".dat");
+    }
+
+    /**
+     * 读取区块与玩家之前确定世界的来历。
+     *
+     * @param event 服务端即将启动事件
+     */
+    @SubscribeEvent
+    private static void onServerAboutToStart(ServerAboutToStartEvent event)
+    {
+        MinecraftServer server = event.getServer();
+        NetRegistryIndex index = NetRegistryIndex.get(server);
+        if (index.origin == SaveOrigin.CURRENT && LegacyNetImport.hasOldData(server))
+        {
+            // 导入开始前会先记下来历。没有这条记录却已有 26.x 的网络时，它们与旧网络的编号可能重复
+            index.origin = index.initialized || hasNetFiles(server) ? SaveOrigin.MIXED : SaveOrigin.IMPORTED;
+            index.setDirty();
+            if (index.origin == SaveOrigin.IMPORTED)
+                index.saveImportStart(server);
+        }
+        SaveOrigin.setWorld(index.origin);
+        if (index.origin == SaveOrigin.MIXED)
+        {
+            BeyondDimensions.LOGGER.warn("This world already had dimensional networks from a 26.x version when 26.4 first found those from Minecraft 1.21.1, so the old dimensional networks are not imported. Items bound before 26.4 are unbound because their network numbers may have been reused. To keep the old networks, open a backup made on 1.21.1");
+        }
+    }
+
+    private static boolean hasNetFiles(MinecraftServer server)
+    {
+        Path dataPath = dataPath(server);
+        if (!Files.isDirectory(dataPath))
+        {
+            return false;
+        }
+        try (var paths = Files.list(dataPath))
+        {
+            return paths.anyMatch(path -> LEGACY_NET_FILE_PATTERN.matcher(path.getFileName().toString()).matches());
+        }
+        catch (IOException exception)
+        {
+            throw new IllegalStateException("Failed to list the saved dimensional networks", exception);
+        }
+    }
+
+    // 先把来历写进磁盘再导入：中途停止后，下次启动凭它认出已写下的网络来自导入
+    private void saveImportStart(MinecraftServer server)
+    {
+        server.getDataStorage().saveAndJoin();
+        Path file = dataPath(server).resolve(DATA_NAME + ".dat");
+        try
+        {
+            if (fromTag(NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap()).getCompoundOrEmpty("data")).origin == origin)
+            {
+                return;
+            }
+        }
+        catch (IOException exception)
+        {
+            BeyondDimensions.LOGGER.error("Could not read {}", file, exception);
+        }
+        throw new IllegalStateException("Could not save " + file + " before importing the dimensional networks from Minecraft 1.21.1. Check the free space and the permissions of this folder, then start the world again");
+    }
+
+    /**
+     * 关服后忘掉这个世界的来历，同一进程里随后加入的服务器与它无关。
+     *
+     * @param event 服务端停止事件
+     */
+    @SubscribeEvent
+    private static void onServerStopped(ServerStoppedEvent event)
+    {
+        SaveOrigin.setWorld(SaveOrigin.CURRENT);
     }
 
     /**

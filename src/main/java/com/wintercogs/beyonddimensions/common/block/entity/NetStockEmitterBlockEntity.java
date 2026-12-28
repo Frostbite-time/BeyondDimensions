@@ -163,7 +163,7 @@ public class NetStockEmitterBlockEntity extends BaseMachineBlockEntity implement
     protected void loadAdditional(@NotNull ValueInput input)
     {
         super.loadAdditional(input);
-        markSlot.deserializeNBT(input.lookup(), BDSaveData.compound(input, MARK));
+        markSlot.deserializeNBT(input.lookup(), BDSaveData.storage(input, MARK));
         threshold = Math.max(0, input.getLongOr(THRESHOLD, threshold));
     }
 

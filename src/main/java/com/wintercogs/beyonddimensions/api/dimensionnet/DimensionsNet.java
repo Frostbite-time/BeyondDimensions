@@ -59,7 +59,7 @@ public class DimensionsNet extends SavedData
     private static final String SAVE_KEY_DELETED = "deleted";
     private static final String SAVE_KEY_CUSTOM_NAME = "custom_name";
 
-    private static final Codec<DimensionsNet> CODEC = CompoundTag.CODEC.xmap(DimensionsNet::fromTag, DimensionsNet::toTag);
+    private static final Codec<DimensionsNet> CODEC = CompoundTag.CODEC.comapFlatMap(DimensionsNet::parse, DimensionsNet::toTag);
 
     /**
      * 作为网络的唯一标识符，id从0开始，小于0的id均可以认为是无效网络
@@ -404,6 +404,34 @@ public class DimensionsNet extends SavedData
         }
 
         PlayerNetIndex.get(server).clearPrimary(player.getUUID());
+    }
+
+    // 把从旧存档转换来的内容作为网络放进世界存档；网络未被删除时返回 true
+    static boolean restore(MinecraftServer server, int id, CompoundTag tag)
+    {
+        DimensionsNet net = fromTag(tag);
+        server.getDataStorage().set(savedDataType(buildNetDataName(id)), net);
+        return !net.deleted;
+    }
+
+    // tag 是否为 {@link #toTag} 写下的这个网络；已删除的网络不保留编号
+    static boolean isSaveOf(int id, CompoundTag tag)
+    {
+        return (tag.getBooleanOr(SAVE_KEY_DELETED, false) || tag.getIntOr(SAVE_KEY_ID, DELETED_ID) == id)
+                && hasStorage(tag);
+    }
+
+    private static boolean hasStorage(CompoundTag tag)
+    {
+        return tag.getCompoundOrEmpty(SAVE_KEY_UNIFIED_STORAGE).getList("stacks").isPresent();
+    }
+
+    // 存储的结构坏掉时不读取这个网络：当成空的读出来，下次保存就会把文件覆盖
+    private static DataResult<DimensionsNet> parse(CompoundTag tag)
+    {
+        if (tag.contains(SAVE_KEY_UNIFIED_STORAGE) && !hasStorage(tag))
+            return DataResult.error(() -> "Damaged storage of dimensional network #" + tag.getIntOr(SAVE_KEY_ID, DELETED_ID) + ", the file is left as it is");
+        return DataResult.success(fromTag(tag));
     }
 
     private static DimensionsNet fromTag(CompoundTag tag)

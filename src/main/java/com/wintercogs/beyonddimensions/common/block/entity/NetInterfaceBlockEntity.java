@@ -367,8 +367,8 @@ public class NetInterfaceBlockEntity extends BaseMachineBlockEntity implements M
     protected void loadAdditional(@NotNull ValueInput input)
     {
         super.loadAdditional(input);
-        this.stackHandler.deserializeNBT(input.lookup(), BDSaveData.compound(input, "inventory"));
-        this.fakeStackHandler.deserializeNBT(input.lookup(), BDSaveData.compound(input, "flags"));
+        this.stackHandler.deserializeNBT(input.lookup(), BDSaveData.storage(input, "inventory"));
+        this.fakeStackHandler.deserializeNBT(input.lookup(), BDSaveData.storage(input, "flags"));
     }
 
     @Override

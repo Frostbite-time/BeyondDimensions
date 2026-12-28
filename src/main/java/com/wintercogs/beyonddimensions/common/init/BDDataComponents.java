@@ -7,6 +7,8 @@ import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.common.component.ItemStackContents;
 import com.wintercogs.beyonddimensions.common.component.MachineConfigCardContents;
 import com.wintercogs.beyonddimensions.common.machine.setting.*;
+import com.wintercogs.beyonddimensions.util.LegacyItemData;
+import com.wintercogs.beyonddimensions.util.SaveOrigin;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -28,7 +30,7 @@ public class BDDataComponents
 
     // 存储维度id
     public static final DeferredHolder<DataComponentType<?>, @NotNull DataComponentType<Integer>> NET_ID_DATA = register(
-            "net_id", builder -> builder.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.INT)
+            "net_id", builder -> builder.persistent(SaveOrigin.BOUND_NET_ID).networkSynchronized(ByteBufCodecs.INT)
     );
 
     // 存储不稳定时空碎片的倒计时
@@ -65,7 +67,7 @@ public class BDDataComponents
 
     public static final DeferredHolder<DataComponentType<?>, @NotNull DataComponentType<List<KeyAmount>>> ISTACK_SLOTS = register(
             "istack_slots", builder -> builder.persistent(
-                    KeyAmount.CODEC.listOf()
+                    LegacyItemData.SLOTS
             ).networkSynchronized(
                     ByteBufCodecs.collection(
                             ArrayList::new,

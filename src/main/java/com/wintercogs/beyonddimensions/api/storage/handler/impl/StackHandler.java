@@ -9,6 +9,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.ErrorData;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.EmptyStackKey;
+import com.wintercogs.beyonddimensions.util.LegacyItemData;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -635,7 +636,7 @@ public class StackHandler implements IStackHandler
     }
 
     /**
-     * 存档，格式同 {@link #CODEC}：逐个槽位编码，编码不了的资源写回读档时的原样数据或封装成错误数据，
+     * 存档，格式同 {@link #CODEC}，另外记下数据版本：逐个槽位编码，编码不了的资源写回读档时的原样数据或封装成错误数据，
      * 一个资源不会拖垮整台机器的保存
      */
     public CompoundTag serializeNBT(HolderGetter.Provider provider)
@@ -661,6 +662,7 @@ public class StackHandler implements IStackHandler
             stacks.add(entry);
         }
         CompoundTag tag = new CompoundTag();
+        LegacyItemData.markVersion(tag, LegacyItemData.currentVersion());
         tag.put("stacks", stacks);
         return tag;
     }
@@ -674,6 +676,7 @@ public class StackHandler implements IStackHandler
         clearStorage();
         loadedKeys.clear();
         if (tag == null || tag.isEmpty()) return;
+        LegacyItemData.updateStorage(tag);
         RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, provider);
         try (ErrorData.Report ignored = ErrorData.report("device storage"))
         {
