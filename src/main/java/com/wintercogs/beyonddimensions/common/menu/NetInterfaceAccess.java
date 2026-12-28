@@ -1,6 +1,7 @@
 package com.wintercogs.beyonddimensions.common.menu;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
+import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.machine.Machine;
 import com.wintercogs.beyonddimensions.api.machine.MachineSetting;
 import com.wintercogs.beyonddimensions.api.machine.MachineType;
@@ -14,6 +15,7 @@ import com.wintercogs.beyonddimensions.common.machine.setting.FuzzyMode;
 import com.wintercogs.beyonddimensions.common.machine.setting.PopMode;
 import com.wintercogs.beyonddimensions.common.machine.setting.RedStoneControlMode;
 import com.wintercogs.beyonddimensions.config.ServerConfigRuntime;
+import com.wintercogs.beyonddimensions.util.ResourceTransfer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -118,13 +120,14 @@ public interface NetInterfaceAccess extends Machine
             KeyAmount stack = stackHandler.getStackBySlot(i);
             if (stack.isEmpty())
                 continue;
-            // 余量总是格子里的资源：先放进网络，再从格子里扣掉放进去的数量
-            long accepted = stack.amount() - net.getUnifiedStorage().insert(stack.key(), stack.amount(), false, admits).amount();
-            if (accepted > 0)
-            {
-                stackHandler.extract(i, accepted, false);
-                changed = true;
-            }
+            UnifiedStorage storage = net.getUnifiedStorage();
+            int slot = i;
+            KeyAmount moved = ResourceTransfer.move(stack.key(), stack.amount(),
+                    (key, amount, simulate) -> stackHandler.extract(slot, amount, simulate),
+                    (key, amount) -> storage.putBack(key, stackHandler.insert(slot, key, amount, false).amount()),
+                    offer -> offer.amount() - storage.insert(offer.key(), offer.amount(), true, admits).amount(),
+                    taken -> storage.insert(taken.key(), taken.amount(), false, admits).amount());
+            changed |= !moved.isEmpty();
         }
         return changed;
     }

@@ -307,12 +307,18 @@ public class NetInterfaceBlockEntity extends BaseMachineBlockEntity implements M
                             }
 
                             KeyAmount current = stackHandler.getStackBySlot(i);
-                            // 送出与扣除同时生效：对方中途出错，或在收下时取走了这个槽位的资源使它不够扣除时，两边都不变
+                            // 先模拟对方能收下多少，不收时不动槽位，免得方块反复标记为已修改
+                            long fits = current.isEmpty() ? 0L : current.amount() - stackHandlerWrapper.insert(current.toStack(), true);
+                            if (fits <= 0L)
+                                continue;
+                            // 先取出再送出，没送出的放回原槽位：对方在收下时能从接口取走资源，但取不到正在送出的这一份。
+                            // 对方中途出错或放不回原槽位时两边都不变
                             try (Transaction transaction = Transaction.openRoot())
                             {
-                                long sent = current.amount() - stackHandlerWrapper.insert(current.toStack(), transaction);
                                 stackHandler.recordSlot(i, transaction);
-                                if (sent > 0L && stackHandler.extract(i, sent, false).equals(new KeyAmount(current.key(), sent)))
+                                KeyAmount taken = stackHandler.extract(i, fits, false);
+                                long left = stackHandlerWrapper.insert(taken.toStack(), transaction);
+                                if (left <= 0L || stackHandler.insert(i, taken.key(), left, false).isEmpty())
                                     transaction.commit();
                             }
                         }

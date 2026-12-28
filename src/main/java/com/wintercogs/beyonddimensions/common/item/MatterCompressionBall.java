@@ -40,11 +40,11 @@ public class MatterCompressionBall extends Item
     }
 
     /**
-     * 装着一份资源的物质球；资源本身就是物质球或不能再装时直接给出
+     * 装着一份资源的物质球；资源本身就是物质球时直接给出，不再装一层
      */
     public static ItemStack holding(IStackKey<?> key, long amount)
     {
-        if (key instanceof ItemStackKey item && (isBall(key) || !canBePacked(key)))
+        if (key instanceof ItemStackKey item && isBall(key))
             return item.copyStackWithCount(amount);
         ItemStack ball = new ItemStack(BDItems.MATTER_COMPRESS_BALL.get());
         ball.set(BDDataComponents.ISTACK_SLOTS, List.of(new KeyAmount(key, amount)));

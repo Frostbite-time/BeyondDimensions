@@ -495,6 +495,9 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
                 for (Map.Entry<IStackKey<?>, List<Integer>> entry : groupSlots.entrySet())
                 {
                     List<Integer> typedSlots = entry.getValue();
+                    // 配方被移除后，留在槽位里的物品不再允许放入，取出就放不回去了，不参与整理
+                    if (!inputStorageSlots.isStackValid(typedSlots.getFirst(), entry.getKey()))
+                        continue;
                     long total = groupTotal.get(entry.getKey());
 
                     int k = (int) Math.min(total, typedSlots.size() + emptySlots.size());
@@ -807,7 +810,7 @@ public abstract class BaseNetFurnaceBlockEntity<R extends AbstractCookingRecipe>
             KeyAmount extracted = slots.extract(slot, stack.amount(), false);
             KeyAmount remaining = storage.insert(extracted.key(), extracted.amount(), false);
             if (!remaining.isEmpty())
-                slots.insert(slot, remaining.key(), remaining.amount(), false);
+                storage.putBack(remaining.key(), slots.insert(slot, remaining.key(), remaining.amount(), false).amount());
         }
     }
 

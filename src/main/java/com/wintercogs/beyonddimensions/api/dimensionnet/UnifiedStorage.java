@@ -194,7 +194,7 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
 
     /**
      * 退回刚取出却没能送出去的资源：对方可能在收下时又往网络里放了东西，因此不受规则、容量和种类上限限制。
-     * 只用于撤销取出，存入资源用 {@link #insert}
+     * 只用于撤销取出和写完一次规则转换，存入资源用 {@link #insert}
      */
     public void putBack(IStackKey<?> key, long amount)
     {
@@ -379,14 +379,6 @@ public class UnifiedStorage extends UnorderedStackHandlerRemoveZero
     int slotsInUse()
     {
         return slotIndex.size();
-    }
-
-    /**
-     * 不经过规则加入，返回没放下的数量，仅供事务内部处理
-     */
-    long addWithoutRules(IStackKey<?> key, long amount)
-    {
-        return insertDirectly(key, amount, false).amount();
     }
 
     /**

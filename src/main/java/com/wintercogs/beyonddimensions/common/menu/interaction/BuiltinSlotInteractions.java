@@ -337,13 +337,18 @@ public final class BuiltinSlotInteractions
                     continue;
                 long amount = roundLimit(all ? Long.MAX_VALUE : Math.min(contents.amount(), contents.key().getVanillaMaxStackSize()));
                 int slot = index;
+                long[] given = {0L}; // 两边都收不下而交给玩家的数量，容器里已经没有这些了，同样算倒出
                 KeyAmount moved = ResourceTransfer.move(contents.key(), amount,
                         (key, n, simulate) -> new KeyAmount(key, handler.extract(slot, n, simulate)),
-                        (key, n) -> giveLeftover(c, key, handler.insert(slot, key.copyStackWithCount(n), false)),
+                        (key, n) ->
+                        {
+                            given[0] = handler.insert(slot, key.copyStackWithCount(n), false);
+                            giveLeftover(c, key, given[0]);
+                        },
                         offer -> offer.amount() - c.insert(offer.key(), offer.amount(), true).amount(),
                         taken -> c.insert(taken.key(), taken.amount(), false).amount());
-                if (!moved.isEmpty())
-                    return moved.amount();
+                if (moved.amount() + given[0] > 0L)
+                    return moved.amount() + given[0];
             }
         }
         return 0L;
@@ -399,6 +404,9 @@ public final class BuiltinSlotInteractions
         KeyAmount inSlot = c.clicked();
         if (carried.getCount() > c.typedSlot().getSlotCap() || inSlot.amount() > inSlot.key().getVanillaMaxStackSize())
             return true;
+        // 这一格不收手上的物品时不动它：格子里的物品可能同样已经不被允许，取出后放不回去
+        if (!c.storage().isStackValid(c.storageSlot(), new ItemStackKey(carried)))
+            return true;
         KeyAmount taken = c.extract(inSlot.key(), inSlot.amount(), false);
         if (c.insert(new ItemStackKey(carried), carried.getCount(), true).isEmpty() && taken.key() instanceof ItemStackKey item)
         {
@@ -407,7 +415,7 @@ public final class BuiltinSlotInteractions
         }
         else
         {
-            c.insert(taken.key(), taken.amount(), false);
+            restore(c, taken.key(), taken.amount());
         }
         return true;
     }
@@ -507,9 +515,18 @@ public final class BuiltinSlotInteractions
                 || c.storage().extract(bucket, 1, true, false).isEmpty()
                 || accepts(target, filled) < 1)
             return false;
-        c.extract(fluid, 1000, false);
-        c.storage().extract(bucket, 1, false, false);
-        target.safeInsert(filled);
+        long taken = c.extract(fluid, 1000, false).amount();
+        long buckets = taken < 1000 ? 0L : c.storage().extract(bucket, 1, false, false).amount();
+        if (buckets < 1)
+        {
+            // 取流体时桶被别处拿走，退回流体
+            if (taken > 0L)
+                restore(c, fluid, taken);
+            return false;
+        }
+        ItemStack left = target.safeInsert(filled);
+        if (!left.isEmpty())
+            c.player().getInventory().placeItemBackInInventory(left, Prediction.SERVER_ONLY);
         return true;
     }
 

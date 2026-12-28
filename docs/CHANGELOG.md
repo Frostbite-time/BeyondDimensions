@@ -35,6 +35,8 @@
 - A damaged owner or player entry in the save no longer hides a whole network, and unreadable items left in a workbench are kept as Error Data items.
 - Fixed duplicating items by filling or emptying containers on machine slots, and an exploit that took items out of virtual slots through vanilla click packets.
 - Fixed duplicated items when a block takes items from a Network Interface at the moment the interface pushes items into it.
+- The Network Hopper and Network Magnet collect the full value of merged experience orbs. Before, they took one orb's worth and deleted the rest.
+- Network furnaces keep items whose recipe no longer exists. Before, sorting or swapping them deleted items.
 
 ### Compatibility
 
@@ -92,6 +94,8 @@
 - 存档中损坏的所有者或玩家条目不再使整个网络无法读取，工作台中无法解析的物品保存为“错误数据”物品。
 - 修复在机器槽位上用容器装入或排出时复制物品的问题，以及通过原版点击数据包从虚拟槽位凭空取出物品的漏洞。
 - 修复网络接口向相邻方块输出时，对方同时从接口取走物品导致物品被复制的问题。
+- 网络漏斗与网络磁铁会收取合并后的经验球的全部经验，此前只收取其中一个，其余的直接消失。
+- 物品的配方不再存在时，网络熔炉会保留它们，此前自动整理或与手上物品互换时会丢失。
 
 ### 模组联动
 

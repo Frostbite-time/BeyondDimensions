@@ -7,13 +7,13 @@ import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDBlockEntities;
-import com.wintercogs.beyonddimensions.common.init.BDFluids;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
 import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
 import com.wintercogs.beyonddimensions.common.machine.setting.*;
 import com.wintercogs.beyonddimensions.common.menu.NetHopperMenu;
 import com.wintercogs.beyonddimensions.util.ItemStackHelper;
 import com.wintercogs.beyonddimensions.util.BDSaveData;
+import com.wintercogs.beyonddimensions.util.WorldPickup;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
@@ -27,10 +27,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.BucketPickup;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -184,23 +180,7 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
         if (hopperXpMode() == HopperXpMode.ALLOW)
         {
             for (ExperienceOrb orb : xpEntities)
-            {
-                if (orb != null && !orb.isRemoved())
-                {
-                    int xp = orb.getValue();
-                    if (xp > 0)
-                    {
-                        long xpFluid = xp * 20L;
-                        FluidStackKey xpKey = new FluidStackKey(new FluidStack(BDFluids.XP_FLUID.source(), 1));
-
-                        if (storage.insert(xpKey, xpFluid, true).isEmpty())
-                        {
-                            orb.discard();
-                            storage.insert(xpKey, xpFluid, false);
-                        }
-                    }
-                }
-            }
+                WorldPickup.storeOrb(storage, orb);
         }
 
         // 开始抽取流体
@@ -324,21 +304,8 @@ public class NetHopperBlockEntity extends BaseMachineBlockEntity implements Menu
                     FluidStackKey fluidKey = new FluidStackKey(extracted);
                     if (matchesFilter(fluidKey))
                     {
-                        if (storage.insert(fluidKey, extracted.getAmount(), true).isEmpty())
-                        {
+                        if (storage.insert(fluidKey, extracted.getAmount(), true).isEmpty() && WorldPickup.takeFluid(level, pos))
                             storage.insert(fluidKey, extracted.getAmount(), false);
-                            // 清空方块 & 通知客户端
-                            BlockState state = level.getBlockState(pos);
-                            if (state.getBlock() instanceof BucketPickup pickup && !(state.getBlock() instanceof LiquidBlock))
-                            {
-                                pickup.pickupBlock(null, level, pos, state);
-                            }
-                            else
-                            {
-                                level.setBlock(pos, Blocks.AIR.defaultBlockState(),
-                                        Block.UPDATE_ALL_IMMEDIATE);
-                            }
-                        }
                     }
                 }
             }

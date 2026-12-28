@@ -353,8 +353,9 @@ final class StorageTransaction
         for (Map.Entry<IStackKey<?>, Long> change : changes.entrySet())
         {
             long amount = change.getValue();
-            if (amount > 0L && storage.addWithoutRules(change.getKey(), amount) != 0L)
-                LOGGER.error("Storage changed during a transaction; could not add all of {} {}", amount, change.getKey());
+            // 监听者在这一批写完之前又存入了别的资源时，剩下的仍要写入，否则会丢失
+            if (amount > 0L)
+                storage.putBack(change.getKey(), amount);
         }
         changes.clear();
         journal.clear();

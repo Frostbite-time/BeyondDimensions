@@ -6,13 +6,13 @@ import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.FluidStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
-import com.wintercogs.beyonddimensions.common.init.BDFluids;
 import com.wintercogs.beyonddimensions.common.init.BDMachineSettings;
 import com.wintercogs.beyonddimensions.common.init.BDMachineTypes;
 import com.wintercogs.beyonddimensions.common.machine.setting.*;
 import com.wintercogs.beyonddimensions.common.menu.NetMagnetMenu;
 import com.wintercogs.beyonddimensions.util.ItemStackHelper;
 import com.wintercogs.beyonddimensions.util.MenuOpener;
+import com.wintercogs.beyonddimensions.util.WorldPickup;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.Vec3i;
@@ -30,11 +30,6 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.BucketPickup;
-import net.minecraft.world.level.block.LiquidBlock;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.EventHooks;
@@ -162,23 +157,7 @@ public class NetMagnetItem extends BaseMachineItem
         if (hopperXpMode == HopperXpMode.ALLOW)
         {
             for (ExperienceOrb orb : xpEntities)
-            {
-                if (orb != null && !orb.isRemoved())
-                {
-                    int xp = orb.getValue();
-                    if (xp > 0)
-                    {
-                        long xpFluid = xp * 20L;
-                        FluidStackKey xpStack = new FluidStackKey(new FluidStack(BDFluids.XP_FLUID.source(), 1));
-
-                        if (storage.insert(xpStack, xpFluid, true).isEmpty())
-                        {
-                            orb.discard();
-                            storage.insert(xpStack, xpFluid, false);
-                        }
-                    }
-                }
-            }
+                WorldPickup.storeOrb(storage, orb);
         }
         // 开始抽取流体
         if (hopperFluidMode == HopperFluidMode.ALLOW)
@@ -403,21 +382,8 @@ public class NetMagnetItem extends BaseMachineItem
                     FluidStackKey fluidKey = new FluidStackKey(extracted);
                     if (filterMode.passes(filterSlots, fluidKey, fuzzy))
                     {
-                        if (storage.insert(fluidKey, amount, true).isEmpty())
-                        {
+                        if (storage.insert(fluidKey, amount, true).isEmpty() && WorldPickup.takeFluid(level, pos))
                             storage.insert(fluidKey, amount, false);
-                            // 清空方块 & 通知客户端
-                            BlockState state = level.getBlockState(pos);
-                            if (state.getBlock() instanceof BucketPickup pickup && !(state.getBlock() instanceof LiquidBlock))
-                            {
-                                pickup.pickupBlock(null, level, pos, state);
-                            }
-                            else
-                            {
-                                level.setBlock(pos, Blocks.AIR.defaultBlockState(),
-                                        Block.UPDATE_ALL_IMMEDIATE);
-                            }
-                        }
                     }
                 }
             }

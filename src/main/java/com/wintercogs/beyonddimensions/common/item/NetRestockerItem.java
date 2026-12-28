@@ -201,7 +201,11 @@ public class NetRestockerItem extends BaseMachineItem
                         long extracted = wrappedHandler.extract(templateSlot, accepted, false);
                         if (extracted > 0)
                         {
-                            storage.insert(currentKey, extracted, false);
+                            long left = storage.insert(currentKey, extracted, false).amount();
+                            if (left > 0L)
+                                left = wrappedHandler.insert(templateSlot, currentKey.copyStackWithCount(left), false);
+                            if (left > 0L && living.level() instanceof ServerLevel serverLevel)
+                                living.spawnAtLocation(serverLevel, currentKey.copyStackWithCount(left));
                             currentStack = wrappedHandler.getStackInSlot(templateSlot);
                         }
                     }
